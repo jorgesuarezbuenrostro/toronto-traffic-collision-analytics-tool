@@ -7,21 +7,25 @@ Handles loading and preprocessing of collision data for analysis.
 import pandas as pd
 import streamlit as st
 from pathlib import Path
+from typing import Optional, Tuple, Dict, Any
 import sys
-import os
 
 # Add src to path for imports
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-try:
-    from data_pipeline.analytics_core import load_data, clean_data
-except ImportError:
-    st.error("Could not import data_pipeline modules. Please ensure the data pipeline is properly set up.")
-    load_data = None
-    clean_data = None
+from ..utils import (
+    validate_dataframe, safe_dataframe_operation,
+    create_sample_data, calculate_data_quality_metrics,
+    setup_logging
+)
+from ..config import DATA_CONFIG, ERROR_MESSAGES, SUCCESS_MESSAGES
+from ..constants import DataColumn
+
+logger = setup_logging()
 
 
-def load_collision_data() -> pd.DataFrame:
+@safe_dataframe_operation
+def load_collision_data() -> Optional[pd.DataFrame]:
     """
     Load collision data for the dashboard.
 
@@ -29,47 +33,77 @@ def load_collision_data() -> pd.DataFrame:
         pd.DataFrame: Cleaned collision data, or None if loading fails
     """
     try:
+        logger.info("Loading collision data...")
+
         # For now, create sample data since we don't have the actual data file
         # In production, this would load from the actual data source
         st.info("Loading sample collision data...")
 
-        # Create sample data structure
-        sample_data = {
-            'DATE': pd.date_range('2020-01-01', periods=1000, freq='D'),
-            'TIME': pd.date_range('00:00', periods=1000, freq='1H').time,
-            'HOUR': pd.date_range('00:00', periods=1000, freq='1H').hour,
-            'STREET1': ['YONGE ST'] * 500 + ['BAY ST'] * 300 + ['KING ST'] * 200,
-            'STREET2': ['QUEENS QUAY'] * 400 + ['FRONT ST'] * 400 + ['WELLINGTON ST'] * 200,
-            'DISTRICT': ['Toronto East York'] * 400 + ['Toronto and East York'] * 400 + ['North York'] * 200,
-            'NEIGHBOURHOOD': ['Waterfront Communities-The Island'] * 300 +
-                           ['Bay Street Corridor'] * 300 +
-                           ['Church-Yonge Corridor'] * 200 +
-                           ['Kensington-Chinatown'] * 200,
-            'LATITUDE': 43.7 + pd.Series(range(1000)) * 0.001,
-            'LONGITUDE': -79.4 + pd.Series(range(1000)) * 0.001,
-            'INJURY_COLLISIONS': pd.Series([0, 1] * 500).sample(1000, replace=True).values,
-            'FATAL_COLLISIONS': pd.Series([0] * 950 + [1] * 50).sample(1000, replace=True).values,
-            'PD_COLLISIONS': pd.Series([0, 1] * 500).sample(1000, replace=True).values,
-            'VEHICLE_1_TYPE': ['Automobile'] * 600 + ['Truck'] * 200 + ['Motorcycle'] * 100 + ['Bicycle'] * 100,
-            'VEHICLE_2_TYPE': ['Automobile'] * 700 + ['Pedestrian'] * 150 + ['Cyclist'] * 150,
-            'COLLISION_TYPE': ['REAR END'] * 300 + ['ANGLE'] * 250 + ['SIDESWIPE'] * 200 +
-                            ['TURNING MOVEMENT'] * 150 + ['PEDESTRIAN'] * 100
-        }
+        df = create_sample_data(DATA_CONFIG["sample_size"])
 
-        df = pd.DataFrame(sample_data)
+        # Validate the loaded data
+        is_valid, error_msg = validate_dataframe(df)
+        if not is_valid:
+            st.error(f"Data validation failed: {error_msg}")
+            logger.error(f"Data validation failed: {error_msg}")
+            return None
 
-        # Add some basic cleaning
-        df['DATE'] = pd.to_datetime(df['DATE'])
-        df['TIME'] = pd.to_datetime(df['TIME'], format='%H:%M:%S').dt.time
-
+        logger.info(f"Successfully loaded {len(df)} collision records")
         return df
 
     except Exception as e:
-        st.error(f"Error loading collision data: {str(e)}")
+        error_msg = f"Error loading collision data: {str(e)}"
+        st.error(error_msg)
+        logger.error(error_msg)
         return None
 
 
-def get_data_summary(data: pd.DataFrame) -> dict:
+def load_collision_data_from_file(file_path: str) -> Optional[pd.DataFrame]:
+    """
+    Load collision data from a file.
+
+    Args:
+        file_path: Path to the data file
+
+    Returns:
+        pd.DataFrame: Loaded collision data, or None if loading fails
+    """
+    try:
+        logger.info(f"Loading collision data from file: {file_path}")
+
+        # Try to import data pipeline functions
+        try:
+            from data_pipeline.analytics_core import load_data, clean_data
+            df = load_data(file_path)
+            df = clean_data(df)
+        except ImportError:
+            # Fallback to direct pandas loading
+            logger.warning("Data pipeline not available, using direct pandas loading")
+            if file_path.endswith('.csv'):
+                df = pd.read_csv(file_path)
+            elif file_path.endswith(('.xlsx', '.xls')):
+                df = pd.read_excel(file_path)
+            else:
+                raise ValueError(f"Unsupported file format: {file_path}")
+
+        # Validate the loaded data
+        is_valid, error_msg = validate_dataframe(df)
+        if not is_valid:
+            st.error(f"Data validation failed: {error_msg}")
+            logger.error(f"Data validation failed: {error_msg}")
+            return None
+
+        logger.info(f"Successfully loaded {len(df)} collision records from {file_path}")
+        return df
+
+    except Exception as e:
+        error_msg = f"Error loading collision data from file: {str(e)}"
+        st.error(error_msg)
+        logger.error(error_msg)
+        return None
+
+
+def get_data_summary(data: pd.DataFrame) -> Dict[str, Any]:
     """
     Get summary statistics for the collision data.
 
@@ -82,14 +116,125 @@ def get_data_summary(data: pd.DataFrame) -> dict:
     if data is None or data.empty:
         return {}
 
-    summary = {
-        'total_collisions': len(data),
-        'date_range': f"{data['DATE'].min().date()} to {data['DATE'].max().date()}",
-        'unique_neighbourhoods': data['NEIGHBOURHOOD'].nunique(),
-        'injury_collisions': data['INJURY_COLLISIONS'].sum(),
-        'fatal_collisions': data['FATAL_COLLISIONS'].sum(),
-        'most_common_hour': data['HOUR'].mode().iloc[0] if not data['HOUR'].empty else None,
-        'most_common_collision_type': data['COLLISION_TYPE'].mode().iloc[0] if not data['COLLISION_TYPE'].empty else None
-    }
+    try:
+        summary = {
+            'total_collisions': len(data),
+            'date_range': f"{data[DataColumn.DATE.value].min().date()} to {data[DataColumn.DATE.value].max().date()}",
+            'unique_neighbourhoods': data[DataColumn.NEIGHBOURHOOD.value].nunique(),
+            'injury_collisions': data[DataColumn.INJURY_COLLISIONS.value].sum(),
+            'fatal_collisions': data[DataColumn.FATAL_COLLISIONS.value].sum(),
+            'most_common_hour': data[DataColumn.HOUR.value].mode().iloc[0] if not data[DataColumn.HOUR.value].empty else None,
+            'most_common_collision_type': data[DataColumn.COLLISION_TYPE.value].mode().iloc[0] if not data[DataColumn.COLLISION_TYPE.value].empty else None
+        }
 
-    return summary
+        # Calculate rates
+        total_collisions = summary['total_collisions']
+        if total_collisions > 0:
+            summary['injury_rate'] = summary['injury_collisions'] / total_collisions
+            summary['fatality_rate'] = summary['fatal_collisions'] / total_collisions
+            summary['daily_average'] = total_collisions / max(1, data[DataColumn.DATE.value].nunique())
+
+        # Add data quality metrics
+        quality_metrics = calculate_data_quality_metrics(data)
+        summary['data_quality'] = quality_metrics
+
+        return summary
+
+    except Exception as e:
+        logger.error(f"Error calculating data summary: {str(e)}")
+        return {}
+
+
+def filter_data_by_date_range(data: pd.DataFrame,
+                            start_date: str,
+                            end_date: str) -> pd.DataFrame:
+    """
+    Filter data by date range.
+
+    Args:
+        data: Collision data DataFrame
+        start_date: Start date string
+        end_date: End date string
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty:
+        return data
+
+    try:
+        start = pd.to_datetime(start_date)
+        end = pd.to_datetime(end_date)
+
+        mask = (data[DataColumn.DATE.value] >= start) & (data[DataColumn.DATE.value] <= end)
+        filtered_data = data[mask].copy()
+
+        logger.info(f"Filtered data from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error filtering data by date range: {str(e)}")
+        return data
+
+
+def apply_advanced_filters(data: pd.DataFrame, filters: Dict[str, Any]) -> pd.DataFrame:
+    """
+    Apply advanced filters to the data.
+
+    Args:
+        data: Collision data DataFrame
+        filters: Dictionary of filter criteria
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty or not filters:
+        return data
+
+    filtered_data = data.copy()
+
+    try:
+        # Neighbourhood filter
+        if 'neighbourhoods' in filters and filters['neighbourhoods']:
+            filtered_data = filtered_data[
+                filtered_data[DataColumn.NEIGHBOURHOOD.value].isin(filters['neighbourhoods'])
+            ]
+
+        # Collision type filter
+        if 'collision_types' in filters and filters['collision_types']:
+            filtered_data = filtered_data[
+                filtered_data[DataColumn.COLLISION_TYPE.value].isin(filters['collision_types'])
+            ]
+
+        # Vehicle type filter
+        if 'vehicle_types' in filters and filters['vehicle_types']:
+            vehicle_mask = (
+                filtered_data[DataColumn.VEHICLE_1_TYPE.value].isin(filters['vehicle_types']) |
+                filtered_data[DataColumn.VEHICLE_2_TYPE.value].isin(filters['vehicle_types'])
+            )
+            filtered_data = filtered_data[vehicle_mask]
+
+        # Severity filter
+        if 'severity_levels' in filters and filters['severity_levels']:
+            severity_mask = pd.Series(False, index=filtered_data.index)
+
+            if 'Non-Injury' in filters['severity_levels']:
+                severity_mask |= (
+                    (filtered_data[DataColumn.INJURY_COLLISIONS.value] == 0) &
+                    (filtered_data[DataColumn.FATAL_COLLISIONS.value] == 0)
+                )
+
+            if 'Injury' in filters['severity_levels']:
+                severity_mask |= (filtered_data[DataColumn.INJURY_COLLISIONS.value] > 0)
+
+            if 'Fatal' in filters['severity_levels']:
+                severity_mask |= (filtered_data[DataColumn.FATAL_COLLISIONS.value] > 0)
+
+            filtered_data = filtered_data[severity_mask]
+
+        logger.info(f"Applied advanced filters, reduced data from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error applying advanced filters: {str(e)}")
+        return data

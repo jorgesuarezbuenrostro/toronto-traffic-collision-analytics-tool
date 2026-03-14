@@ -114,7 +114,7 @@ The project uses the following technologies:
 
 ## 📊 Interactive Dashboard
 
-The project includes a modular Streamlit dashboard for visualizing collision analytics:
+The project includes a modular Streamlit dashboard for visualizing collision analytics with a professional, configuration-driven architecture:
 
 ### Dashboard Features
 
@@ -123,20 +123,59 @@ The project includes a modular Streamlit dashboard for visualizing collision ana
 - **Location Analysis**: Neighbourhood and district-level insights
 - **Severity Analysis**: Injury and fatality collision patterns
 - **Interactive Charts**: Dynamic visualizations with filtering capabilities
+- **Data Quality Monitoring**: Real-time data validation and quality metrics
+- **Advanced Filtering**: Date range, severity, and location-based filtering
 
-### Dashboard Structure
+### Dashboard Architecture
+
+The dashboard follows a modular, configuration-driven design for maximum reusability and maintainability:
 
 ```
 dashboard/
-├── __init__.py                    # Dashboard package
+├── __init__.py                    # Dashboard package with public API
 ├── dashboard.py                   # Main dashboard entry point
+├── config.py                      # Centralized configuration settings
+├── constants.py                   # Constants and enumerations
+├── utils.py                       # Utility functions for data processing
+├── layouts.py                     # Reusable UI layout components
 ├── components/                    # Modular dashboard components
-│   ├── __init__.py
-│   ├── data_loader.py            # Data loading utilities
-│   ├── metrics.py                # Key metrics display
-│   └── charts.py                 # Chart generation
-└── pages/                        # Additional dashboard pages
+│   ├── __init__.py               # Component exports
+│   ├── data_loader.py            # Data loading and filtering utilities
+│   ├── metrics.py                # Key metrics display components
+│   └── charts.py                 # Chart generation and visualization
+└── pages/                        # Additional dashboard pages (extensible)
     └── __init__.py
+```
+
+### Key Architectural Benefits
+
+- **Configuration-Driven**: All settings centralized in `config.py` for easy customization
+- **Modular Components**: Reusable components that can be imported independently
+- **Error Handling**: Comprehensive error handling and logging throughout
+- **Type Safety**: Full type hints and enumerations for better code quality
+- **Testing Ready**: Each component designed for easy unit testing
+- **Extensible**: Easy to add new analysis types and visualizations
+
+### Dashboard Development
+
+The dashboard is designed with modularity in mind:
+- **Components**: Reusable UI components in `dashboard/components/`
+- **Layouts**: Standardized layout patterns in `dashboard/layouts.py`
+- **Configuration**: Centralized settings in `dashboard/config.py`
+- **Utilities**: Common functions in `dashboard/utils.py`
+- **Data Integration**: Easy integration with analytics functions from `src/` and `data_pipeline/`
+
+### Using Dashboard Components
+
+```python
+# Import specific components
+from dashboard.config import DASHBOARD_CONFIG
+from dashboard.components.metrics import display_key_metrics
+from dashboard.components.charts import display_collision_charts
+from dashboard.layouts import render_header
+
+# Or import the entire package
+import dashboard
 ```
 
 ### Running the Dashboard
@@ -151,13 +190,7 @@ The dashboard will automatically:
 - Display key performance metrics
 - Generate interactive charts for different analysis types
 - Provide filtering and exploration capabilities
-
-### Dashboard Development
-
-The dashboard is designed with modularity in mind:
-- **Components**: Reusable UI components in `dashboard/components/`
-- **Pages**: Additional analysis pages in `dashboard/pages/`
-- **Data Integration**: Easy integration with analytics functions from `src/` and `data_pipeline/`
+- Show data quality metrics and validation status
 
 ---
 
