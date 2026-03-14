@@ -18,11 +18,11 @@ def test_returns_top_neighbourhoods_sorted_descending():
     result = analyze_top_neighbourhoods_by_collision_count(df=df, top_n=2)
 
     expected = pd.DataFrame({
-        "Neighbourhood": [
-            "Dorset Park (126)",
-            "Newtonbrook East (50)"
-        ],
-        "Collision_Count": [3, 2]
+    "Neighbourhood": pd.Series(
+        ["Dorset Park (126)", "Newtonbrook East (50)"],
+        dtype="string"
+    ),
+    "Collision_Count": [3, 2]
     })
 
     pd.testing.assert_frame_equal(result, expected)
