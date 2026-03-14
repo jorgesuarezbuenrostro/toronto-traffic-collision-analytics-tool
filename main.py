@@ -3,6 +3,7 @@ import pandas as pd
 import os
 from data_pipeline.analytics_core import clean_data, load_data, basic_eda
 from data_pipeline.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
+from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(BASE_DIR, "data", "Traffic_Collisions_Open_Data.csv")
@@ -15,6 +16,7 @@ def main():
     df = clean_data(df)
 
     time_cols = identify_time_columns(df)
+    print("\n===== US6 STANDARDIZE TIME FIELDS FOR COLLISION =====")
     print("\n===== TIME COLUMNS DETECTED =====")
     print(time_cols)
 
@@ -39,6 +41,17 @@ def main():
             ]
         ].head()
     )
+
+    top_neighbourhoods = analyze_top_neighbourhoods_by_collision_count(
+        df=df,
+        neighbourhood_col="NEIGHBOURHOOD_158",
+        collision_id_col="OBJECTID",
+        top_n=10,
+        exclude_placeholders=True
+    )
+
+    print("\n===== US8 - TOP NEIGHBOURHOODS BY COLLISION COUNT =====")
+    print(top_neighbourhoods.to_string(index=False))
 
 
 if __name__ == "__main__":
