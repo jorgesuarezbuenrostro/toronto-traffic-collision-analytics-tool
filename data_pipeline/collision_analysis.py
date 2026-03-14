@@ -30,6 +30,13 @@ def analyze_top_neighbourhoods_by_collision_count(
             & (working_df[neighbourhood_col] != "")
             & (working_df[neighbourhood_col].str.upper() != "NSA")
         ].copy()
+    else:
+        working_df[neighbourhood_col] = working_df[neighbourhood_col].fillna("Unknown")
+        working_df.loc[
+            (working_df[neighbourhood_col] == "")
+            | (working_df[neighbourhood_col].str.upper() == "NSA"),
+            neighbourhood_col
+        ] = "Unknown"
 
     result = (
         working_df.groupby(neighbourhood_col)[collision_id_col]
