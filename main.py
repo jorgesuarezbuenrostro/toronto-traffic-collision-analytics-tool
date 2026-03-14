@@ -2,6 +2,7 @@ from pathlib import Path
 import pandas as pd
 import os
 from data_pipeline.analytics_core import clean_data, load_data, basic_eda
+from data_pipeline.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
 from data_pipeline.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
 from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count
 
@@ -12,10 +13,40 @@ DATA_PATH = os.path.join(BASE_DIR, "data", "Traffic_Collisions_Open_Data.csv")
 def main():
 
     df = load_data(DATA_PATH)
-    basic_eda(df) 
+    basic_eda(df)
     df = clean_data(df)
 
+    # ==================================================
+    # US5 - Clean Key Analytical Fields
+    # ==================================================
+
+    print("\n===== US5 CLEAN KEY ANALYTICAL FIELDS =====")
+
+    df_before_us5 = df.copy()
+
+    df = clean_analytical_fields(df)
+
+    us5_validation = validate_clean_analytical_fields(df_before_us5, df)
+
+    print("\n===== US5 VALIDATION SUMMARY =====")
+    for key, value in us5_validation.items():
+        print(f"{key}: {value}")
+
+    print("\n===== US5 SAMPLE CHECK =====")
+    print(
+        df[
+            [
+                "NEIGHBOURHOOD_158",
+                "HOOD_158",
+                "LAT_WGS84",
+                "LONG_WGS84",
+                "HAS_VALID_COORDINATES",
+            ]
+        ].head()
+    )
+
     time_cols = identify_time_columns(df)
+
     print("\n===== US6 STANDARDIZE TIME FIELDS FOR COLLISION =====")
     print("\n===== TIME COLUMNS DETECTED =====")
     print(time_cols)
