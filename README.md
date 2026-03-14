@@ -104,6 +104,61 @@ The project uses the following technologies:
    python main.py
    ```
 
+4. **Run the interactive dashboard**
+   ```bash
+   streamlit run dashboard.py
+   ```
+   This will start the Streamlit dashboard at `http://localhost:8501`
+
+---
+
+## 📊 Interactive Dashboard
+
+The project includes a modular Streamlit dashboard for visualizing collision analytics:
+
+### Dashboard Features
+
+- **Key Metrics Overview**: Total collisions, injury/fatality rates, peak hours
+- **Time Pattern Analysis**: Hourly and monthly collision trends
+- **Location Analysis**: Neighbourhood and district-level insights
+- **Severity Analysis**: Injury and fatality collision patterns
+- **Interactive Charts**: Dynamic visualizations with filtering capabilities
+
+### Dashboard Structure
+
+```
+dashboard/
+├── __init__.py                    # Dashboard package
+├── dashboard.py                   # Main dashboard entry point
+├── components/                    # Modular dashboard components
+│   ├── __init__.py
+│   ├── data_loader.py            # Data loading utilities
+│   ├── metrics.py                # Key metrics display
+│   └── charts.py                 # Chart generation
+└── pages/                        # Additional dashboard pages
+    └── __init__.py
+```
+
+### Running the Dashboard
+
+```bash
+# From project root
+streamlit run dashboard.py
+```
+
+The dashboard will automatically:
+- Load sample collision data (placeholder for real data integration)
+- Display key performance metrics
+- Generate interactive charts for different analysis types
+- Provide filtering and exploration capabilities
+
+### Dashboard Development
+
+The dashboard is designed with modularity in mind:
+- **Components**: Reusable UI components in `dashboard/components/`
+- **Pages**: Additional analysis pages in `dashboard/pages/`
+- **Data Integration**: Easy integration with analytics functions from `src/` and `data_pipeline/`
+
 ---
 
 ## 🧪 Testing & Quality Assurance
@@ -255,9 +310,20 @@ toronto-traffic-collision-analytics-tool/
 ├── data_pipeline/
 │   ├── analytics_core.py            # Core analytics utilities
 │   └── __init__.py
+├── dashboard/
+│   ├── __init__.py                  # Dashboard package
+│   ├── dashboard.py                 # Main dashboard entry point
+│   ├── components/                  # Modular dashboard components
+│   │   ├── __init__.py
+│   │   ├── data_loader.py          # Data loading utilities
+│   │   ├── metrics.py              # Key metrics display
+│   │   └── charts.py               # Chart generation
+│   └── pages/                      # Additional dashboard pages
+│       └── __init__.py
 ├── test/
 │   ├── test_analytics_core.py       # Tests for analytics_core.py
 │   ├── test_collision_analysis.py   # Tests for collision_analysis.py
+│   ├── test_dashboard_components.py # Tests for dashboard components
 │   ├── conftest.py                  # Shared test fixtures
 │   └── TESTING_GUIDE.md             # Testing documentation
 ├── data/                            # Data files (not in repo)
