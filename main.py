@@ -3,7 +3,8 @@ import pandas as pd
 import os
 from data_pipeline.analytics_core import clean_data, load_data, basic_eda
 from data_pipeline.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
-from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count
+from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
+
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_PATH = os.path.join(BASE_DIR, "data", "Traffic_Collisions_Open_Data.csv")
@@ -49,6 +50,12 @@ def main():
         top_n=10,
         exclude_placeholders=True
     )
+
+    
+    print("\n===== US7 - COLLISIONS BY HOUR =====")
+    hourly_collisions = analyze_collisions_by_hour(df)
+    print(hourly_collisions.to_string(index=False))
+
 
     print("\n===== US8 - TOP NEIGHBOURHOODS BY COLLISION COUNT =====")
     print(top_neighbourhoods.to_string(index=False))

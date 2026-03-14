@@ -152,23 +152,33 @@ def analyze_collisions_by_hour(
         raise KeyError(f"Required column '{hour_col}' not found.")
 
     working_df = df.copy()
-
-    # remove rows with missing hour
     working_df = working_df[working_df[hour_col].notna()]
 
-    # aggregation
     result = aggregate_metrics(
         working_df,
         group_cols=[hour_col],
         aggregations={
             "Collision_Count": (collision_id_col, "count")
-        },
-        sort_by="Collision_Count",
-        ascending=False
+        }
     )
 
     result = result.rename(columns={hour_col: "Hour"})
-    result = result.reset_index(drop=True)
-    result = result.sort_values("Hour")
+
+    # Ensure integer hour
+    result["Hour"] = result["Hour"].astype(int)
+
+    # Ensure all hours exist (0–23)
+    full_hours = pd.DataFrame({"Hour": list(range(24))})
+
+    result = (
+        full_hours
+        .merge(result, on="Hour", how="left")
+        .fillna({"Collision_Count": 0})
+    )
+
+    result["Collision_Count"] = result["Collision_Count"].astype(int)
+
+    # Sort for visualization
+    result = result.sort_values("Hour").reset_index(drop=True)
 
     return result
