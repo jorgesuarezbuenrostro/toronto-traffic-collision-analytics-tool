@@ -7,7 +7,7 @@ Add your collision analysis tests here.
 
 import pytest
 import pandas as pd
-
+from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
 from src.collision_analysis import count_collisions_by_hour
 
 
@@ -37,8 +37,6 @@ class TestCollisionAnalysisFunctions:
         """count_collisions_by_hour should raise if the hour column is missing."""
         with pytest.raises(ValueError):
             count_collisions_by_hour(sample_data, hour_column="NON_EXISTENT")
-import pandas as pd
-from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count
 
 
 def test_returns_top_neighbourhoods_sorted_descending():
@@ -134,7 +132,6 @@ def test_returns_only_top_n_rows():
 
     pd.testing.assert_frame_equal(result, expected)
 
-import pytest
 
 def test_raises_error_when_neighbourhood_column_missing():
     df = pd.DataFrame({
@@ -167,3 +164,27 @@ def test_uses_row_count_when_objectid_missing():
     })
 
     pd.testing.assert_frame_equal(result, expected)
+
+
+def test_analyze_collisions_by_hour_basic():
+
+    df = pd.DataFrame({
+        "OBJECTID": [1,2,3,4,5],
+        "OCC_HOUR_STD": [8,8,9,10,10]
+    })
+
+    result = analyze_collisions_by_hour(df)
+
+    assert "Hour" in result.columns
+    assert "Collision_Count" in result.columns
+    assert result["Collision_Count"].sum() == 5
+
+
+def test_analyze_collisions_by_hour_missing_column():
+
+    df = pd.DataFrame({
+        "OBJECTID": [1,2,3]
+    })
+
+    with pytest.raises(KeyError):
+        analyze_collisions_by_hour(df)

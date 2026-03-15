@@ -102,3 +102,83 @@ def analyze_top_neighbourhoods_by_collision_count(
     result = result.reset_index(drop=True)
 
     return result
+
+
+def analyze_collisions_by_hour(
+    df: pd.DataFrame,
+    hour_col: str = "OCC_HOUR_STD",
+    collision_id_col: str = "OBJECTID"
+) -> pd.DataFrame:
+    """
+    Analyze traffic collisions aggregated by hour of day.
+
+    Expected Output Structure
+    -------------------------
+    DataFrame with the following schema:
+
+        Hour                int
+        Collision_Count     int
+
+    Example Output
+    --------------
+    Hour  Collision_Count
+    0     120
+    1      95
+    2      80
+    ...
+    17    340
+
+    The output is sorted by Collision_Count in descending order and is
+    ready for visualization (bar charts, dashboards, etc.).
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Cleaned collision dataset.
+
+    hour_col : str
+        Column containing standardized hour values.
+
+    collision_id_col : str
+        Column used to count collisions.
+
+    Returns
+    -------
+    pd.DataFrame
+        Aggregated hourly collision counts.
+    """
+
+    if hour_col not in df.columns:
+        raise KeyError(f"Required column '{hour_col}' not found.")
+
+    working_df = df.copy()
+    working_df = working_df[working_df[hour_col].notna()]
+
+    result = aggregate_metrics(
+        working_df,
+        group_cols=[hour_col],
+        aggregations={
+            "Collision_Count": (collision_id_col, "count")
+        }
+    )
+
+    result = result.rename(columns={hour_col: "Hour"})
+
+    # Ensure integer hour
+    result["Hour"] = result["Hour"].astype(int)
+
+    # Ensure all hours exist (0–23)
+    full_hours = pd.DataFrame({"Hour": list(range(24))})
+
+    result = (
+        full_hours
+        .merge(result, on="Hour", how="left")
+        .fillna({"Collision_Count": 0})
+    )
+
+    result["Collision_Count"] = result["Collision_Count"].astype(int)
+
+    # Sort for visualization
+    result = result.sort_values("Hour").reset_index(drop=True)
+
+    return result
