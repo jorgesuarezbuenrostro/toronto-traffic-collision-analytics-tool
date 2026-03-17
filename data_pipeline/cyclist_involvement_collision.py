@@ -9,9 +9,6 @@ def analyze_cyclist_involvement(
     """
     Analyze cyclist involvement in traffic collisions.
 
-    This function summarizes collisions based on whether a cyclist
-    was involved, using the BICYCLE indicator column.
-
     Parameters
     ----------
     df : pd.DataFrame
@@ -28,5 +25,26 @@ def analyze_cyclist_involvement(
     pd.DataFrame
         Summary DataFrame with cyclist involvement categories and counts.
     """
-    
+    if bicycle_col not in df.columns:
+        raise KeyError(f"Required column '{bicycle_col}' not found in dataframe.")
+
+    working_df = df.copy()
+
+    mapping = {
+        "YES": "Cyclist Involved",
+        "NO": "No Cyclist Involved"
+    }
+
+    working_df["Cyclist_Involvement"] = working_df[bicycle_col].replace(mapping)
+
+    result = (
+        working_df.groupby("Cyclist_Involvement")
+        .size()
+        .reset_index(name="Collision_Count")
+        .sort_values("Collision_Count", ascending=False)
+        .reset_index(drop=True)
+    )
+
+    result["Cyclist_Involvement"] = result["Cyclist_Involvement"].astype("string")
+
     return result
