@@ -462,3 +462,21 @@ The derived "SEVERITY" column becomes a reusable feature that supports multiple
 analytics functions and dashboard visualizations, improving modularity and
 composability of the codebase.
 """
+
+def add_severity_category(df):
+    df = df.copy()
+
+    df["SEVERITY"] = "OTHER"
+
+    for i, row in df.iterrows():
+
+        if (row["FATALITIES"] > 0) or (row["FTR_COLLISIONS"] == True):
+            df.at[i, "SEVERITY"] = "FATAL"
+
+        elif row["INJURY_COLLISIONS"] == True:
+            df.at[i, "SEVERITY"] = "INJURY"
+
+        elif row["PD_COLLISIONS"] == True:
+            df.at[i, "SEVERITY"] = "PROPERTY"
+
+    return df
