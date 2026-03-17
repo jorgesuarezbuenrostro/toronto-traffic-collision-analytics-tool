@@ -1,8 +1,9 @@
 from pathlib import Path
 import pandas as pd
 import os
-from data_pipeline.analytics_core import clean_data, load_data, basic_eda
+from data_pipeline.analytics_core import add_severity_category, clean_data, load_data, basic_eda
 from data_pipeline.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
+from data_pipeline.severity_analysis import fatal_hotspots_by_neighbourhood, severity_by_hour, severity_by_pedestrian, severity_distribution
 from data_pipeline.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
 from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
 from data_pipeline.cyclist_involvement_collision import analyze_cyclist_involvement
@@ -17,7 +18,6 @@ def main():
     df = load_data(DATA_PATH)
     basic_eda(df)
     df = clean_data(df)
-
     # ==================================================
     # US5 - Clean Key Analytical Fields
     # ==================================================
@@ -91,6 +91,13 @@ def main():
 
     print("\n===== US8 - TOP NEIGHBOURHOODS BY COLLISION COUNT =====")
     print(top_neighbourhoods.to_string(index=False))
+
+    print("\n===== US9 - SEVERITY ANALYSIS =====")
+    print(df["SEVERITY"].value_counts())
+    severity_distribution(df)
+    severity_by_hour(df)
+    severity_by_pedestrian(df)
+    fatal_hotspots_by_neighbourhood(df)
 
     print("\n===== US11 - CYCLIST INVOLVEMENT IN COLLISIONS =====")
     cyclist_involvement_summary = analyze_cyclist_involvement(df)
