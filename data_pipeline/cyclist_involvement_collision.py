@@ -30,6 +30,19 @@ def analyze_cyclist_involvement(
 
     working_df = df.copy()
 
+    working_df[bicycle_col] = (
+        working_df[bicycle_col]
+        .astype("string")
+        .str.strip()
+        .str.upper()
+    )
+
+    if not include_unknown:
+        working_df = working_df[
+            working_df[bicycle_col].notna()
+            & (working_df[bicycle_col] != "")
+        ].copy()
+
     mapping = {
         "YES": "Cyclist Involved",
         "NO": "No Cyclist Involved"
