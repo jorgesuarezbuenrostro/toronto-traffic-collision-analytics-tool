@@ -103,3 +103,4 @@ def test_result_is_sorted_descending_by_collision_count():
     result = analyze_pedestrian_involvement(df)
 
     assert result["Collision_Count"].is_monotonic_decreasing
+    
