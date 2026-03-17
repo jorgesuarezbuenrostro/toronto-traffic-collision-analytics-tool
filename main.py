@@ -5,6 +5,7 @@ from data_pipeline.analytics_core import clean_data, load_data, basic_eda
 from data_pipeline.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
 from data_pipeline.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
 from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
+from data_pipeline.cyclist_involvement_collision import analyze_cyclist_involvement
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -91,6 +92,9 @@ def main():
     print("\n===== US8 - TOP NEIGHBOURHOODS BY COLLISION COUNT =====")
     print(top_neighbourhoods.to_string(index=False))
 
+    print("\n===== US11 - CYCLIST INVOLVEMENT IN COLLISIONS =====")
+    cyclist_involvement_summary = analyze_cyclist_involvement(df)
+    print(cyclist_involvement_summary.to_string(index=False))
 
 if __name__ == "__main__":
     main()

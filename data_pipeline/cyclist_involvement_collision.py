@@ -1,4 +1,5 @@
 import pandas as pd
+from data_pipeline.analytics_core import aggregate_metrics
 
 
 def analyze_cyclist_involvement(
@@ -62,16 +63,22 @@ def analyze_cyclist_involvement(
         "UNKNOWN": "Unknown"
     }
 
-    working_df["Cyclist_Involvement"] = working_df[bicycle_col].replace(mapping)
+    working_df["Cyclist_Involvement"] = (
+        working_df[bicycle_col]
+        .replace(mapping)
+        .astype("string")
+    )
 
-    result = (
-        working_df.groupby("Cyclist_Involvement")
-        .size()
-        .reset_index(name="Collision_Count")
-        .sort_values("Collision_Count", ascending=False)
-        .reset_index(drop=True)
+    result = aggregate_metrics(
+        working_df,
+        group_cols=["Cyclist_Involvement"],
+        aggregations={
+            "Collision_Count": ("Cyclist_Involvement", "count")
+        },
+        sort_by="Collision_Count",
+        ascending=False
     )
 
     result["Cyclist_Involvement"] = result["Cyclist_Involvement"].astype("string")
 
-    return result
+    return result.reset_index(drop=True)
