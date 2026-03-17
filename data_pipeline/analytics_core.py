@@ -237,6 +237,12 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
         subset=flag_cols + collision_cols
     )
 
+
+    # -----------------------------
+    # Add derived severity feature
+    # -----------------------------
+    df = add_severity_category(df)
+
     # -----------------------------
     # Reset index after filtering
     # -----------------------------

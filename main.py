@@ -16,7 +16,6 @@ def main():
 
     df = load_data(DATA_PATH)
     basic_eda(df)
-    df = add_severity_category(df)
     df = clean_data(df)
     # ==================================================
     # US5 - Clean Key Analytical Fields
