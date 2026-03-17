@@ -357,3 +357,108 @@ def get_top_n(df, column, n=10):
     """
 
     return df.sort_values(column, ascending=False).head(n)
+
+
+"""
+Task #59 — Inspect severity-related dataset fields
+--------------------------------------------------
+
+Objective
+---------
+Identify and understand which columns in the Toronto Traffic Collisions dataset
+represent collision severity, and assess their structure, consistency, and
+suitability for analysis.
+
+Fields analyzed
+---------------
+- FATALITIES (int)
+    Number of fatalities recorded in the collision.
+
+- FTR_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision is classified as fatal.
+
+- INJURY_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision involved injuries.
+
+- PD_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision resulted in property damage only.
+
+Key observations
+----------------
+- There is no single unified "severity" column in the dataset.
+- Severity information is distributed across multiple columns.
+- Columns are not mutually exclusive (e.g., a collision may be marked as both
+  injury and property damage).
+- Boolean-like fields are stored as strings ("YES"/"NO") and must be standardized.
+- The FATALITIES column provides a numeric measure and is the most reliable
+  indicator of fatal severity.
+
+Conclusion
+----------
+Severity must be derived through feature engineering by combining these fields
+into a single, consistent categorical variable.
+
+This insight directly informs the design of the severity classification logic
+implemented in Task #60.
+
+
+
+Task #60 — Define severity analysis rules
+----------------------------------------
+
+Objective
+---------
+Define a consistent and interpretable method to classify each collision into a
+single severity category, enabling reliable aggregation and comparison.
+
+Design approach
+---------------
+A derived feature named "SEVERITY" is introduced to represent the severity of
+each collision as a categorical variable.
+
+Severity categories
+-------------------
+- FATAL
+- INJURY
+- PROPERTY
+- OTHER
+
+Classification rules (priority-based)
+-------------------------------------
+Each collision is assigned to exactly one category using the following priority:
+
+1. FATAL
+   Condition:
+   - FATALITIES > 0 OR
+   - FTR_COLLISIONS == True
+
+2. INJURY
+   Condition:
+   - INJURY_COLLISIONS == True
+   - AND not already classified as FATAL
+
+3. PROPERTY
+   Condition:
+   - PD_COLLISIONS == True
+   - AND not classified as FATAL or INJURY
+
+4. OTHER
+   Condition:
+   - All remaining cases
+
+Rationale
+---------
+- Ensures mutually exclusive categories (no double counting).
+- Prioritizes the most severe outcomes (fatalities first).
+- Aligns with common traffic safety analysis practices.
+- Enables consistent aggregation and comparison across dimensions such as:
+    • time (hour, year)
+    • geography (neighbourhood)
+    • participant type (pedestrian, cyclist)
+
+Outcome
+-------
+The derived "SEVERITY" column becomes a reusable feature that supports multiple
+analytics functions and dashboard visualizations, improving modularity and
+composability of the codebase.
+"""
