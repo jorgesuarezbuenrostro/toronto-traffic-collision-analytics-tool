@@ -464,19 +464,25 @@ composability of the codebase.
 """
 
 def add_severity_category(df):
+    """
+    Add severity classification column to dataset.
+    """
+
     df = df.copy()
 
+    # Handle nulls safely
+    ftr = df["FTR_COLLISIONS"].fillna(False)
+    inj = df["INJURY_COLLISIONS"].fillna(False)
+    pd_col = df["PD_COLLISIONS"].fillna(False)
+    fatalities = df["FATALITIES"].fillna(0)
+
+    fatal_mask = (fatalities > 0) | (ftr == True)
+    injury_mask = (inj == True) & (~fatal_mask)
+    property_mask = (pd_col == True) & (~fatal_mask) & (~injury_mask)
+
     df["SEVERITY"] = "OTHER"
-
-    for i, row in df.iterrows():
-
-        if (row["FATALITIES"] > 0) or (row["FTR_COLLISIONS"] == True):
-            df.at[i, "SEVERITY"] = "FATAL"
-
-        elif row["INJURY_COLLISIONS"] == True:
-            df.at[i, "SEVERITY"] = "INJURY"
-
-        elif row["PD_COLLISIONS"] == True:
-            df.at[i, "SEVERITY"] = "PROPERTY"
+    df.loc[property_mask, "SEVERITY"] = "PROPERTY"
+    df.loc[injury_mask, "SEVERITY"] = "INJURY"
+    df.loc[fatal_mask, "SEVERITY"] = "FATAL"
 
     return df
