@@ -365,9 +365,9 @@ Task #59 — Inspect severity-related dataset fields
 
 Objective
 ---------
-Identify and understand which columns in the Toronto Traffic Collisions dataset
-represent collision severity, and assess their structure, consistency, and
-suitability for analysis.
+Identify which columns in the Toronto Traffic Collisions dataset represent
+collision severity, and assess how they can be combined into a single
+interpretable feature for analysis.
 
 Fields analyzed
 ---------------
@@ -385,43 +385,45 @@ Fields analyzed
 
 Key observations
 ----------------
-- There is no single unified "severity" column in the dataset.
-- Severity information is distributed across multiple columns.
-- Columns are not mutually exclusive (e.g., a collision may be marked as both
-  injury and property damage).
-- Boolean-like fields are stored as strings ("YES"/"NO") and must be standardized.
-- The FATALITIES column provides a numeric measure and is the most reliable
-  indicator of fatal severity.
+- The dataset does not provide a single unified severity column.
+- Severity information is distributed across multiple fields.
+- Severity-related fields are not mutually exclusive.
+  For example, a row may simultaneously indicate injury and property damage.
+- Boolean-like fields are stored as YES/NO values and must be standardized
+  before analysis.
+- FATALITIES is the strongest indicator of the highest severity level.
+- The initially derived binary split of FATAL versus OTHER was not sufficiently
+  informative for downstream analysis, because it grouped injury and property
+  damage cases together.
 
 Conclusion
 ----------
-Severity must be derived through feature engineering by combining these fields
-into a single, consistent categorical variable.
+Severity should be derived through feature engineering by combining the
+available severity-related fields into a single categorical feature with
+mutually exclusive classes.
 
-This insight directly informs the design of the severity classification logic
-implemented in Task #60.
+This insight directly informs the classification rules defined in Task #60.
 
 
 
-Task #60 — Define severity analysis rules
-----------------------------------------
+Task #60 — Define severity classification rules
+-----------------------------------------------
 
 Objective
 ---------
-Define a consistent and interpretable method to classify each collision into a
-single severity category, enabling reliable aggregation and comparison.
+Define a consistent, interpretable, and reusable method to assign each collision
+record to exactly one severity category.
 
 Design approach
 ---------------
-A derived feature named "SEVERITY" is introduced to represent the severity of
-each collision as a categorical variable.
+A derived feature named "SEVERITY" is introduced to represent collision
+severity as a categorical variable.
 
 Severity categories
 -------------------
 - FATAL
 - INJURY
 - PROPERTY
-- OTHER
 
 Classification rules (priority-based)
 -------------------------------------
@@ -429,7 +431,8 @@ Each collision is assigned to exactly one category using the following priority:
 
 1. FATAL
    Condition:
-   - FATALITIES > 0 OR
+   - FATALITIES > 0
+   OR
    - FTR_COLLISIONS == True
 
 2. INJURY
@@ -439,49 +442,65 @@ Each collision is assigned to exactly one category using the following priority:
 
 3. PROPERTY
    Condition:
-   - PD_COLLISIONS == True
-   - AND not classified as FATAL or INJURY
+   - all remaining cases
 
-4. OTHER
-   Condition:
-   - All remaining cases
+Interpretation
+--------------
+- FATAL represents the highest-severity collisions.
+- INJURY represents non-fatal collisions that caused injuries.
+- PROPERTY represents the remaining lower-severity collisions, including
+  property-damage-only cases and residual non-fatal/non-injury cases.
 
 Rationale
 ---------
-- Ensures mutually exclusive categories (no double counting).
-- Prioritizes the most severe outcomes (fatalities first).
-- Aligns with common traffic safety analysis practices.
-- Enables consistent aggregation and comparison across dimensions such as:
+- Ensures mutually exclusive categories and avoids double counting.
+- Prioritizes the most severe outcomes first.
+- Produces a more interpretable severity gradient than a binary split of
+  FATAL versus OTHER.
+- Supports reusable analysis across multiple dimensions such as:
     • time (hour, year)
     • geography (neighbourhood)
     • participant type (pedestrian, cyclist)
 
 Outcome
 -------
-The derived "SEVERITY" column becomes a reusable feature that supports multiple
-analytics functions and dashboard visualizations, improving modularity and
-composability of the codebase.
+The derived "SEVERITY" column becomes a reusable feature that supports
+aggregation, visualization, and dashboard components throughout the project.
 """
+
 
 def add_severity_category(df):
     """
-    Add severity classification column to dataset.
+    Add a derived SEVERITY column with mutually exclusive categories:
+    FATAL, INJURY, and PROPERTY.
+
+    Rules
+    -----
+    1. FATAL: FATALITIES > 0 or FTR_COLLISIONS is True
+    2. INJURY: INJURY_COLLISIONS is True and not already FATAL
+    3. PROPERTY: all remaining cases
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input collision dataset.
+
+    Returns
+    -------
+    pd.DataFrame
+        Copy of the dataset with a new SEVERITY column.
     """
 
     df = df.copy()
 
-    # Handle nulls safely
+    fatalities = df["FATALITIES"].fillna(0)
     ftr = df["FTR_COLLISIONS"].fillna(False)
     inj = df["INJURY_COLLISIONS"].fillna(False)
-    pd_col = df["PD_COLLISIONS"].fillna(False)
-    fatalities = df["FATALITIES"].fillna(0)
 
     fatal_mask = (fatalities > 0) | (ftr == True)
     injury_mask = (inj == True) & (~fatal_mask)
-    property_mask = (pd_col == True) & (~fatal_mask) & (~injury_mask)
 
-    df["SEVERITY"] = "OTHER"
-    df.loc[property_mask, "SEVERITY"] = "PROPERTY"
+    df["SEVERITY"] = "PROPERTY"
     df.loc[injury_mask, "SEVERITY"] = "INJURY"
     df.loc[fatal_mask, "SEVERITY"] = "FATAL"
 
