@@ -32,7 +32,9 @@ def analyze_pedestrian_involvement(
 
     mapping = {
         "YES": "Pedestrian Involved",
+        "TRUE": "Pedestrian Involved",
         "NO": "No Pedestrian Involved",
+        "FALSE": "No Pedestrian Involved",
         "UNKNOWN": "Unknown"
     }
 
