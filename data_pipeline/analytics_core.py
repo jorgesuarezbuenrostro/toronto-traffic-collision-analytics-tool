@@ -237,6 +237,12 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
         subset=flag_cols + collision_cols
     )
 
+
+    # -----------------------------
+    # Add derived severity feature
+    # -----------------------------
+    df = add_severity_category(df)
+
     # -----------------------------
     # Reset index after filtering
     # -----------------------------
@@ -357,3 +363,151 @@ def get_top_n(df, column, n=10):
     """
 
     return df.sort_values(column, ascending=False).head(n)
+
+
+"""
+Task #59 — Inspect severity-related dataset fields
+--------------------------------------------------
+
+Objective
+---------
+Identify which columns in the Toronto Traffic Collisions dataset represent
+collision severity, and assess how they can be combined into a single
+interpretable feature for analysis.
+
+Fields analyzed
+---------------
+- FATALITIES (int)
+    Number of fatalities recorded in the collision.
+
+- FTR_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision is classified as fatal.
+
+- INJURY_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision involved injuries.
+
+- PD_COLLISIONS (boolean-like: YES/NO)
+    Indicates whether the collision resulted in property damage only.
+
+Key observations
+----------------
+- The dataset does not provide a single unified severity column.
+- Severity information is distributed across multiple fields.
+- Severity-related fields are not mutually exclusive.
+  For example, a row may simultaneously indicate injury and property damage.
+- Boolean-like fields are stored as YES/NO values and must be standardized
+  before analysis.
+- FATALITIES is the strongest indicator of the highest severity level.
+- The initially derived binary split of FATAL versus OTHER was not sufficiently
+  informative for downstream analysis, because it grouped injury and property
+  damage cases together.
+
+Conclusion
+----------
+Severity should be derived through feature engineering by combining the
+available severity-related fields into a single categorical feature with
+mutually exclusive classes.
+
+This insight directly informs the classification rules defined in Task #60.
+
+
+
+Task #60 — Define severity classification rules
+-----------------------------------------------
+
+Objective
+---------
+Define a consistent, interpretable, and reusable method to assign each collision
+record to exactly one severity category.
+
+Design approach
+---------------
+A derived feature named "SEVERITY" is introduced to represent collision
+severity as a categorical variable.
+
+Severity categories
+-------------------
+- FATAL
+- INJURY
+- PROPERTY
+
+Classification rules (priority-based)
+-------------------------------------
+Each collision is assigned to exactly one category using the following priority:
+
+1. FATAL
+   Condition:
+   - FATALITIES > 0
+   OR
+   - FTR_COLLISIONS == True
+
+2. INJURY
+   Condition:
+   - INJURY_COLLISIONS == True
+   - AND not already classified as FATAL
+
+3. PROPERTY
+   Condition:
+   - all remaining cases
+
+Interpretation
+--------------
+- FATAL represents the highest-severity collisions.
+- INJURY represents non-fatal collisions that caused injuries.
+- PROPERTY represents the remaining lower-severity collisions, including
+  property-damage-only cases and residual non-fatal/non-injury cases.
+
+Rationale
+---------
+- Ensures mutually exclusive categories and avoids double counting.
+- Prioritizes the most severe outcomes first.
+- Produces a more interpretable severity gradient than a binary split of
+  FATAL versus OTHER.
+- Supports reusable analysis across multiple dimensions such as:
+    • time (hour, year)
+    • geography (neighbourhood)
+    • participant type (pedestrian, cyclist)
+
+Outcome
+-------
+The derived "SEVERITY" column becomes a reusable feature that supports
+aggregation, visualization, and dashboard components throughout the project.
+"""
+
+
+def add_severity_category(df):
+    """
+    Add a derived SEVERITY column with mutually exclusive categories:
+    FATAL, INJURY, and PROPERTY.
+
+    Rules
+    -----
+    1. FATAL: FATALITIES > 0 or FTR_COLLISIONS is True
+    2. INJURY: INJURY_COLLISIONS is True and not already FATAL
+    3. PROPERTY: all remaining cases
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        Input collision dataset.
+
+    Returns
+    -------
+    pd.DataFrame
+        Copy of the dataset with a new SEVERITY column.
+    """
+
+    df = df.copy()
+
+    fatalities = df["FATALITIES"].fillna(0)
+    ftr = df["FTR_COLLISIONS"].fillna(False)
+    inj = df["INJURY_COLLISIONS"].fillna(False)
+
+    fatal_mask = (fatalities > 0) | (ftr == True)
+    injury_mask = (inj == True) & (~fatal_mask)
+
+    df["SEVERITY"] = "PROPERTY"
+    df.loc[injury_mask, "SEVERITY"] = "INJURY"
+    df.loc[fatal_mask, "SEVERITY"] = "FATAL"
+
+    return df
