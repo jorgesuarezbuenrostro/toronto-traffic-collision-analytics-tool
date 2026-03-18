@@ -96,11 +96,11 @@ def main():
     
     print("\n===== US9 - SEVERITY ANALYSIS =====")
     print(df["SEVERITY"].value_counts())
-    #severity_distribution(df, plot=False)
-    severity_by_hour(df, plot=False)
-    severity_by_pedestrian(df, plot=False)
-    fatal_hotspots_by_neighbourhood(df, plot=False)
-
+    severity_distribution(df)
+    severity_by_hour(df)
+    severity_by_pedestrian(df)
+    fatal_hotspots_by_neighbourhood(df)
+    
     print("\n------ US10 - PEDESTRIAN INVOLVEMENT IN COLLISIONS ------")
     pedestrian_summary = analyze_pedestrian_involvement(df)
     print(pedestrian_summary.to_string(index=False))

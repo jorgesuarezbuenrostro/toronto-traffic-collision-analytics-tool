@@ -23,7 +23,8 @@ from dashboard.layouts import (
     render_empty_state, render_success_message, render_error_message
 )
 from dashboard.components.data_loader import (
-    load_collision_data, filter_data_by_date_range, apply_advanced_filters
+    load_collision_data, filter_data_by_date_range, filter_data_by_year,
+    filter_data_by_neighbourhood, apply_advanced_filters
 )
 from dashboard.components.metrics import (
     display_key_metrics, display_data_quality_metrics,
@@ -107,6 +108,18 @@ def main():
             start_date, end_date = sidebar_controls["date_range"]
             data = filter_data_by_date_range(data, str(start_date), str(end_date))
             set_session_data(SESSION_KEYS["filtered_data"], data)
+
+            # Apply year filter
+            selected_years = sidebar_controls.get("selected_years", [])
+            if selected_years:
+                data = filter_data_by_year(data, selected_years)
+                set_session_data(SESSION_KEYS["filtered_data"], data)
+
+            # Apply neighbourhood filter
+            selected_neighbourhoods = sidebar_controls.get("selected_neighbourhoods", [])
+            if selected_neighbourhoods:
+                data = filter_data_by_neighbourhood(data, selected_neighbourhoods)
+                set_session_data(SESSION_KEYS["filtered_data"], data)
 
             # Apply advanced filters if provided
             advanced_filters = sidebar_controls.get("advanced_filters", {})
@@ -196,86 +209,6 @@ def handle_load_sample_data():
                 st.rerun()
     except Exception as e:
         render_error_message(f"Failed to load sample data: {str(e)}")
-
-
-if __name__ == "__main__":
-    main()
-
-
-def main():
-    """Main dashboard function."""
-
-    # Header
-    st.markdown('<h1 class="main-header">🚗 Toronto Traffic Collision Analytics</h1>', unsafe_allow_html=True)
-
-    st.markdown("""
-    Welcome to the Toronto Traffic Collision Analytics Dashboard.
-    This tool provides insights into traffic collision patterns to help improve road safety.
-    """)
-
-    # Sidebar
-    with st.sidebar:
-        st.header("📊 Dashboard Controls")
-
-        # Data loading section
-        st.subheader("Data Loading")
-        if st.button("Load Collision Data", type="primary", key="main_load_data_button"):
-            with st.spinner("Loading data..."):
-                data = load_collision_data()
-                if data is not None:
-                    st.session_state['collision_data'] = data
-                    st.success(f"✅ Loaded {len(data):,} collision records")
-                else:
-                    st.error("❌ Failed to load data")
-
-        # Analysis options
-        st.subheader("Analysis Options")
-        analysis_type = st.selectbox(
-            "Select Analysis",
-            ["Overview", "Time Patterns", "Location Analysis", "Severity Analysis"],
-            help="Choose the type of analysis to display",
-            key="main_analysis_selector"
-        )
-
-        # Date range filter (placeholder)
-        st.subheader("Filters")
-        date_range = st.date_input(
-            "Date Range",
-            value=(pd.Timestamp('2020-01-01'), pd.Timestamp('2024-12-31')),
-            help="Select date range for analysis",
-            key="main_date_range_filter"
-        )
-
-    # Main content area
-    if 'collision_data' not in st.session_state:
-        # Welcome screen when no data is loaded
-        col1, col2, col3 = st.columns([1, 2, 1])
-
-        with col2:
-            st.info("👆 Please load collision data from the sidebar to begin analysis")
-            st.markdown("""
-            ### Features:
-            - **Time Pattern Analysis**: Identify peak collision hours and days
-            - **Location Insights**: Discover high-risk neighborhoods
-            - **Severity Analysis**: Understand collision outcomes
-            - **Interactive Charts**: Explore data with dynamic visualizations
-            """)
-
-    else:
-        # Data is loaded, show analysis
-        data = st.session_state['collision_data']
-
-        # Key metrics section
-        st.header("📈 Key Metrics")
-        display_key_metrics(data)
-
-        # Charts section
-        st.header("📊 Analysis Charts")
-        display_collision_charts(data, analysis_type)
-
-        # Data preview
-        with st.expander("🔍 Data Preview"):
-            st.dataframe(data.head(100), use_container_width=True)
 
 
 if __name__ == "__main__":

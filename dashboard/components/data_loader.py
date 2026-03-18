@@ -7,7 +7,7 @@ Handles loading and preprocessing of collision data for analysis.
 import pandas as pd
 import streamlit as st
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict, Any, List
 import sys
 
 # Add src to path for imports
@@ -103,6 +103,48 @@ def load_collision_data_from_file(file_path: str) -> Optional[pd.DataFrame]:
         return None
 
 
+def get_available_years(data: pd.DataFrame) -> List[int]:
+    """
+    Get list of available years from the data.
+
+    Args:
+        data: Collision data DataFrame
+
+    Returns:
+        List of available years, sorted
+    """
+    if data is None or data.empty:
+        return []
+
+    try:
+        years = pd.to_datetime(data[DataColumn.DATE.value]).dt.year.unique()
+        return sorted(years.tolist())
+    except Exception as e:
+        logger.error(f"Error getting available years: {str(e)}")
+        return []
+
+
+def get_available_neighbourhoods(data: pd.DataFrame) -> List[str]:
+    """
+    Get list of available neighbourhoods from the data.
+
+    Args:
+        data: Collision data DataFrame
+
+    Returns:
+        List of available neighbourhoods, sorted
+    """
+    if data is None or data.empty:
+        return []
+
+    try:
+        neighbourhoods = data[DataColumn.NEIGHBOURHOOD.value].dropna().unique()
+        return sorted(neighbourhoods.tolist())
+    except Exception as e:
+        logger.error(f"Error getting available neighbourhoods: {str(e)}")
+        return []
+
+
 def get_data_summary(data: pd.DataFrame) -> Dict[str, Any]:
     """
     Get summary statistics for the collision data.
@@ -177,6 +219,60 @@ def filter_data_by_date_range(data: pd.DataFrame,
         return data
 
 
+def filter_data_by_year(data: pd.DataFrame, selected_years: List[int]) -> pd.DataFrame:
+    """
+    Filter data by selected years.
+
+    Args:
+        data: Collision data DataFrame
+        selected_years: List of years to include, or empty list for all years
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty or not selected_years:
+        return data
+
+    try:
+        # Extract year from DATE column
+        data_years = pd.to_datetime(data[DataColumn.DATE.value]).dt.year
+        mask = data_years.isin(selected_years)
+        filtered_data = data[mask].copy()
+
+        logger.info(f"Filtered data by years {selected_years}, reduced from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error filtering data by year: {str(e)}")
+        return data
+
+
+def filter_data_by_neighbourhood(data: pd.DataFrame, selected_neighbourhoods: List[str]) -> pd.DataFrame:
+    """
+    Filter data by selected neighbourhoods.
+
+    Args:
+        data: Collision data DataFrame
+        selected_neighbourhoods: List of neighbourhoods to include, or empty list for all neighbourhoods
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty or not selected_neighbourhoods:
+        return data
+
+    try:
+        mask = data[DataColumn.NEIGHBOURHOOD.value].isin(selected_neighbourhoods)
+        filtered_data = data[mask].copy()
+
+        logger.info(f"Filtered data by neighbourhoods {selected_neighbourhoods}, reduced from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error filtering data by neighbourhood: {str(e)}")
+        return data
+
+
 def apply_advanced_filters(data: pd.DataFrame, filters: Dict[str, Any]) -> pd.DataFrame:
     """
     Apply advanced filters to the data.
@@ -194,6 +290,11 @@ def apply_advanced_filters(data: pd.DataFrame, filters: Dict[str, Any]) -> pd.Da
     filtered_data = data.copy()
 
     try:
+        # Year filter
+        if 'years' in filters and filters['years']:
+            data_years = pd.to_datetime(filtered_data[DataColumn.DATE.value]).dt.year
+            filtered_data = filtered_data[data_years.isin(filters['years'])]
+
         # Neighbourhood filter
         if 'neighbourhoods' in filters and filters['neighbourhoods']:
             filtered_data = filtered_data[
