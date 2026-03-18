@@ -6,39 +6,62 @@ def analyze_pedestrian_involvement(
     pedestrian_col: str = "PEDESTRIAN",
     include_unknown: bool = False
 ) -> pd.DataFrame:
-
     if pedestrian_col not in df.columns:
         raise KeyError(f"Required column '{pedestrian_col}' not found in dataframe.")
 
-    df = df.copy()
+    working_df = df.copy()
 
-    df[pedestrian_col] = (
-        df[pedestrian_col]
+    working_df[pedestrian_col] = (
+        working_df[pedestrian_col]
         .astype("string")
         .str.strip()
         .str.upper()
     )
 
     if include_unknown:
-        df[pedestrian_col] = df[pedestrian_col].fillna("UNKNOWN")
-        df.loc[df[pedestrian_col] == "", pedestrian_col] = "UNKNOWN"
+        working_df[pedestrian_col] = working_df[pedestrian_col].fillna("UNKNOWN")
+        working_df.loc[
+            working_df[pedestrian_col] == "",
+            pedestrian_col
+        ] = "UNKNOWN"
     else:
-        df = df[
-            df[pedestrian_col].notna() &
-            (df[pedestrian_col] != "")
+        working_df = working_df[
+            working_df[pedestrian_col].notna() &
+            (working_df[pedestrian_col] != "")
         ].copy()
 
-    df["Pedestrian_Involvement"] = df[pedestrian_col].map({
+    mapping = {
         "YES": "Pedestrian Involved",
         "NO": "No Pedestrian Involved",
         "UNKNOWN": "Unknown"
-    }).astype("string")
+    }
+
+    working_df["Pedestrian_Involvement"] = (
+        working_df[pedestrian_col]
+        .map(mapping)
+        .astype("string")
+    )
 
     result = (
-        df.groupby("Pedestrian_Involvement")
+        working_df.groupby("Pedestrian_Involvement")
         .size()
         .reset_index(name="Collision_Count")
-        .sort_values("Collision_Count", ascending=False)
+    )
+
+    tie_priority = {
+        "Unknown": 0,
+        "Pedestrian Involved": 1,
+        "No Pedestrian Involved": 2
+    }
+
+    result["Sort_Priority"] = result["Pedestrian_Involvement"].map(tie_priority)
+
+    result = (
+        result.sort_values(
+            by=["Collision_Count", "Sort_Priority"],
+            ascending=[False, True]
+        )
+        .drop(columns="Sort_Priority")
         .reset_index(drop=True)
     )
 
