@@ -94,10 +94,10 @@ def main():
                 data = load_collision_data()
                 if data is not None:
                     set_session_data(SESSION_KEYS["collision_data"], data)
-                    render_success_message(f"✅ Loaded {len(data):,} collision records")
+                    render_success_message(f"Loaded {len(data):,} collision records")
                     logger.info(f"Successfully loaded {len(data)} collision records")
                 else:
-                    render_error_message("❌ Failed to load collision data")
+                    render_error_message("Failed to load collision data")
                     logger.error("Failed to load collision data")
 
         # Get current data
@@ -132,23 +132,23 @@ def main():
             export_format = sidebar_controls.get("export_format", "csv")
             exported_file = export_dataframe(data, export_format)
             if exported_file:
-                render_success_message(f"✅ Data exported to {exported_file}")
+                render_success_message(f"Data exported to {exported_file}")
                 logger.info(f"Data exported to {exported_file}")
             else:
-                render_error_message("❌ Failed to export data")
+                render_error_message("Failed to export data")
 
         # Main content area
         if data is None or data.empty:
             # Welcome screen when no data is loaded
             render_empty_state(
-                message="👆 Please load collision data from the sidebar to begin analysis",
-                action_text="Load Sample Data",
-                action_function=lambda: handle_load_sample_data()
+                message="Please load collision data from the sidebar to begin analysis",
+                action_text="Load Collision Data",
+                action_function=lambda: handle_load_data()
             )
 
             # Show feature overview
             st.markdown("""
-            ### 🚀 Features:
+            ### Features:
             - **Time Pattern Analysis**: Identify peak collision hours and days
             - **Location Insights**: Discover high-risk neighborhoods
             - **Severity Analysis**: Understand collision outcomes and trends
@@ -162,7 +162,7 @@ def main():
             analysis_type = sidebar_controls.get("analysis_type", "Overview")
 
             # Key metrics section
-            st.header("📈 Key Metrics")
+            st.header("Key Metrics")
             display_key_metrics(data)
 
             # Analysis-specific metrics
@@ -175,11 +175,11 @@ def main():
                 display_location_metrics(data)
 
             # Charts section
-            st.header("📊 Analysis Charts")
+            st.header("Analysis Charts")
             display_collision_charts(data, analysis_type)
 
             # Data quality section
-            with st.expander("🔍 Data Quality & Summary"):
+            with st.expander("Data Quality & Summary"):
                 col1, col2 = st.columns(2)
                 with col1:
                     display_data_quality_metrics(data)
@@ -198,17 +198,17 @@ def main():
         st.error("Please refresh the page and try again.")
 
 
-def handle_load_sample_data():
-    """Handle loading sample data when no data is available."""
+def handle_load_data():
+    """Handle loading collision data when no data is available."""
     try:
-        with st.spinner("Loading sample data..."):
-            data = load_collision_data()
+        with st.spinner("Loading collision data..."):
+            data = load_collision_data(use_sample=False)
             if data is not None:
                 set_session_data(SESSION_KEYS["collision_data"], data)
-                render_success_message(f"✅ Loaded {len(data):,} sample collision records")
+                render_success_message(f"Loaded {len(data):,} collision records")
                 st.rerun()
     except Exception as e:
-        render_error_message(f"Failed to load sample data: {str(e)}")
+        render_error_message(f"Failed to load collision data: {str(e)}")
 
 
 if __name__ == "__main__":

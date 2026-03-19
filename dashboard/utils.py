@@ -333,37 +333,46 @@ def get_analysis_summary(analysis_type: str, data: pd.DataFrame) -> Dict[str, An
 
     if analysis_type == "overview":
         summary.update({
-            "unique_collision_types": data[DataColumn.COLLISION_TYPE.value].nunique(),
-            "unique_vehicle_types": data[DataColumn.VEHICLE_1_TYPE.value].nunique(),
-            "total_injuries": data[DataColumn.INJURY_COLLISIONS.value].sum(),
-            "total_fatalities": data[DataColumn.FATAL_COLLISIONS.value].sum()
+            "unique_collision_types": data[DataColumn.COLLISION_TYPE.value].nunique() if DataColumn.COLLISION_TYPE.value in data.columns else None,
+            "unique_vehicle_types": data[DataColumn.VEHICLE_1_TYPE.value].nunique() if DataColumn.VEHICLE_1_TYPE.value in data.columns else None,
+            "total_injuries": data[DataColumn.INJURY_COLLISIONS.value].sum() if DataColumn.INJURY_COLLISIONS.value in data.columns else None,
+            "total_fatalities": data[DataColumn.FATAL_COLLISIONS.value].sum() if DataColumn.FATAL_COLLISIONS.value in data.columns else None
         })
 
     elif analysis_type == "time_patterns":
+        peak_hour = None
+        if DataColumn.HOUR.value in data.columns and not data[DataColumn.HOUR.value].empty:
+            peak_hour = data[DataColumn.HOUR.value].mode().iloc[0]
+
         summary.update({
-            "peak_hour": data[DataColumn.HOUR.value].mode().iloc[0] if not data[DataColumn.HOUR.value].empty else None,
-            "most_common_time_period": get_time_period(summary.get("peak_hour", 12))
+            "peak_hour": peak_hour,
+            "most_common_time_period": get_time_period(peak_hour if peak_hour is not None else 12)
         })
 
     elif analysis_type == "location_analysis":
         summary.update({
-            "unique_neighbourhoods": data[DataColumn.NEIGHBOURHOOD.value].nunique(),
-            "unique_districts": data[DataColumn.DISTRICT.value].nunique(),
-            "top_neighbourhood": data[DataColumn.NEIGHBOURHOOD.value].mode().iloc[0] if not data[DataColumn.NEIGHBOURHOOD.value].empty else None
+            "unique_neighbourhoods": data[DataColumn.NEIGHBOURHOOD.value].nunique() if DataColumn.NEIGHBOURHOOD.value in data.columns else None,
+            "unique_districts": data[DataColumn.DISTRICT.value].nunique() if DataColumn.DISTRICT.value in data.columns else None,
+            "top_neighbourhood": (data[DataColumn.NEIGHBOURHOOD.value].mode().iloc[0]
+                                   if DataColumn.NEIGHBOURHOOD.value in data.columns and not data[DataColumn.NEIGHBOURHOOD.value].empty
+                                   else None)
         })
 
     elif analysis_type == "severity_analysis":
         total_collisions = len(data)
-        injury_rate = data[DataColumn.INJURY_COLLISIONS.value].sum() / total_collisions if total_collisions > 0 else 0
-        fatality_rate = data[DataColumn.FATAL_COLLISIONS.value].sum() / total_collisions if total_collisions > 0 else 0
+        injury_sum = data[DataColumn.INJURY_COLLISIONS.value].sum() if DataColumn.INJURY_COLLISIONS.value in data.columns else 0
+        fatal_sum = data[DataColumn.FATAL_COLLISIONS.value].sum() if DataColumn.FATAL_COLLISIONS.value in data.columns else 0
+
+        injury_rate = injury_sum / total_collisions if total_collisions > 0 else 0
+        fatality_rate = fatal_sum / total_collisions if total_collisions > 0 else 0
 
         summary.update({
             "injury_rate": injury_rate,
             "fatality_rate": fatality_rate,
             "severity_distribution": {
-                SeverityLevel.NON_INJURY.value: total_collisions - data[DataColumn.INJURY_COLLISIONS.value].sum() - data[DataColumn.FATAL_COLLISIONS.value].sum(),
-                SeverityLevel.INJURY.value: data[DataColumn.INJURY_COLLISIONS.value].sum(),
-                SeverityLevel.FATAL.value: data[DataColumn.FATAL_COLLISIONS.value].sum()
+                SeverityLevel.NON_INJURY.value: total_collisions - injury_sum - fatal_sum,
+                SeverityLevel.INJURY.value: injury_sum,
+                SeverityLevel.FATAL.value: fatal_sum
             }
         })
 

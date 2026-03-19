@@ -81,14 +81,14 @@ class TestDataLoader:
 
     def test_load_collision_data_returns_dataframe(self):
         """Test that load_collision_data returns a pandas DataFrame."""
-        data = load_collision_data()
+        data = load_collision_data(use_sample=True)
         assert isinstance(data, pd.DataFrame)
         assert not data.empty
         assert len(data) > 0
 
     def test_get_data_summary_with_data(self):
         """Test get_data_summary with valid data."""
-        data = load_collision_data()
+        data = load_collision_data(use_sample=True)
         summary = get_data_summary(data)
 
         assert isinstance(summary, dict)
