@@ -253,14 +253,14 @@ def get_data_summary(data: pd.DataFrame) -> Dict[str, Any]:
         # Injury collisions
         injury_col = DataColumn.INJURY_COLLISIONS.value
         if injury_col in data.columns:
-            summary['injury_collisions'] = data[injury_col].fillna(0).sum()
+            summary['injury_collisions'] = pd.to_numeric(data[injury_col], errors='coerce').fillna(0).sum()
         else:
             summary['injury_collisions'] = 0
 
         # Fatal collisions
         fatal_col = DataColumn.FATAL_COLLISIONS.value
         if fatal_col in data.columns:
-            summary['fatal_collisions'] = data[fatal_col].fillna(0).sum()
+            summary['fatal_collisions'] = pd.to_numeric(data[fatal_col], errors='coerce').fillna(0).sum()
         else:
             summary['fatal_collisions'] = 0
 
