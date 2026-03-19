@@ -49,8 +49,8 @@ ANALYSIS_TYPES = {
 DATA_CONFIG = {
     "sample_size": 1000,
     "date_range": {
-        "start": "2020-01-01",
-        "end": "2024-12-31"
+        "start": "2014-01-01",
+        "end": "2025-12-31"
     },
     "required_columns": [
         "DATE", "HOUR", "NEIGHBOURHOOD", "LATITUDE", "LONGITUDE",
@@ -96,7 +96,7 @@ METRIC_CONFIG = {
 
 # Filter Configuration
 FILTER_CONFIG = {
-    "date_range_default": ("2020-01-01", "2024-12-31"),
+    "date_range_default": ("2014-01-01", "2025-12-31"),
     "max_preview_rows": 100,
     "export_formats": ["csv", "json", "xlsx"]
 }

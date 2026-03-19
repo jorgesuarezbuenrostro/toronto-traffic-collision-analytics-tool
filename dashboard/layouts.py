@@ -124,7 +124,7 @@ def render_sidebar() -> Dict[str, Any]:
         # Date range filter (legacy - can be removed if not needed)
         date_range = st.date_input(
             "Date Range",
-            value=get_session_data("date_range", ("2020-01-01", "2024-12-31")),
+            value=get_session_data("date_range", ("2014-01-01", "2025-12-31")),
             help="Select date range for analysis",
             key="sidebar_date_range_filter"
         )
