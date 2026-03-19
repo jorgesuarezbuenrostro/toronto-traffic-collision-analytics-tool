@@ -7,7 +7,7 @@ Handles loading and preprocessing of collision data for analysis.
 import pandas as pd
 import streamlit as st
 from pathlib import Path
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple, Dict, Any, List
 import sys
 
 # Add src to path for imports
@@ -21,13 +21,30 @@ from ..utils import (
 from ..config import DATA_CONFIG, ERROR_MESSAGES, SUCCESS_MESSAGES
 from ..constants import DataColumn
 
+# Import data pipeline utilities
+try:
+    from data_pipeline.analytics_core import load_data as pipeline_load_data, clean_data, add_severity_category
+    from data_pipeline.clean_analytical import clean_analytical_fields
+    from data_pipeline.time_processing import standardize_time_fields
+    PIPELINE_AVAILABLE = True
+except ImportError:
+    PIPELINE_AVAILABLE = False
+
 logger = setup_logging()
 
 
 @safe_dataframe_operation
-def load_collision_data() -> Optional[pd.DataFrame]:
-    """
-    Load collision data for the dashboard.
+def load_collision_data(
+    use_sample: bool = False,
+    file_path: str = None
+) -> Optional[pd.DataFrame]:
+    """Load collision data for the dashboard.
+
+    Args:
+        use_sample: If True, generate and return synthetic sample data.
+        file_path: Optional path to a collision data file. If not provided,
+            the default `data/Traffic_Collisions_Open_Data.csv` from the repo
+            is used.
 
     Returns:
         pd.DataFrame: Cleaned collision data, or None if loading fails
@@ -35,11 +52,65 @@ def load_collision_data() -> Optional[pd.DataFrame]:
     try:
         logger.info("Loading collision data...")
 
-        # For now, create sample data since we don't have the actual data file
-        # In production, this would load from the actual data source
-        st.info("Loading sample collision data...")
+        if use_sample or not PIPELINE_AVAILABLE:
+            # Fallback to synthetic data when pipeline utilities are unavailable
+            st.info("Loading sample collision data...")
+            df = create_sample_data(DATA_CONFIG["sample_size"])
+        else:
+            # Load real data using the data pipeline
+            if not file_path:
+                # Default to data file in the repository
+                file_path = str(Path(__file__).resolve().parents[2] / "data" / "Traffic_Collisions_Open_Data.csv")
 
-        df = create_sample_data(DATA_CONFIG["sample_size"])
+            if not Path(file_path).exists():
+                raise FileNotFoundError(f"Collision data file not found: {file_path}")
+
+            st.info("Loading collision data from file...")
+            df = pipeline_load_data(file_path)
+            df = clean_data(df)
+            df = clean_analytical_fields(df)
+            df = standardize_time_fields(df)
+            df = add_severity_category(df)
+
+            # Add dashboard-friendly column aliases for compatibility
+            if "OCC_DATE" in df.columns:
+                df[DataColumn.DATE.value] = pd.to_datetime(df["OCC_DATE"], errors="coerce")
+
+            if "OCC_HOUR_STD" in df.columns:
+                df[DataColumn.HOUR.value] = df["OCC_HOUR_STD"].astype("Int64")
+            elif "OCC_HOUR" in df.columns:
+                df[DataColumn.HOUR.value] = pd.to_numeric(df["OCC_HOUR"], errors="coerce").astype("Int64")
+
+            if "NEIGHBOURHOOD_158" in df.columns:
+                df[DataColumn.NEIGHBOURHOOD.value] = df["NEIGHBOURHOOD_158"]
+            elif "HOOD_158" in df.columns:
+                df[DataColumn.NEIGHBOURHOOD.value] = df["HOOD_158"]
+
+            if "LAT_WGS84" in df.columns:
+                df[DataColumn.LATITUDE.value] = pd.to_numeric(df["LAT_WGS84"], errors="coerce")
+            if "LONG_WGS84" in df.columns:
+                df[DataColumn.LONGITUDE.value] = pd.to_numeric(df["LONG_WGS84"], errors="coerce")
+
+            # Map pipeline columns to dashboard column expectations
+            if "FTR_COLLISIONS" in df.columns:
+                df[DataColumn.FATAL_COLLISIONS.value] = df["FTR_COLLISIONS"]
+
+            # Create a TIME column for compatibility when only hour is available
+            if DataColumn.HOUR.value in df.columns and DataColumn.TIME.value not in df.columns:
+                try:
+                    df[DataColumn.TIME.value] = pd.to_datetime(
+                        df[DataColumn.HOUR.value].astype(str).str.zfill(2) + ":00",
+                        format="%H:%M",
+                        errors="coerce"
+                    ).dt.time
+                except Exception:
+                    # Leave TIME missing if conversion fails
+                    pass
+
+            # Convert boolean indicators to numeric (0/1) for dashboard metrics
+            for col in ["INJURY_COLLISIONS", "FTR_COLLISIONS", "PD_COLLISIONS"]:
+                if col in df.columns:
+                    df[col] = df[col].astype(str).str.upper().map({"TRUE": 1, "FALSE": 0, "YES": 1, "NO": 0})
 
         # Validate the loaded data
         is_valid, error_msg = validate_dataframe(df)
@@ -101,6 +172,48 @@ def load_collision_data_from_file(file_path: str) -> Optional[pd.DataFrame]:
         st.error(error_msg)
         logger.error(error_msg)
         return None
+
+
+def get_available_years(data: pd.DataFrame) -> List[int]:
+    """
+    Get list of available years from the data.
+
+    Args:
+        data: Collision data DataFrame
+
+    Returns:
+        List of available years, sorted
+    """
+    if data is None or data.empty:
+        return []
+
+    try:
+        years = pd.to_datetime(data[DataColumn.DATE.value]).dt.year.unique()
+        return sorted(years.tolist())
+    except Exception as e:
+        logger.error(f"Error getting available years: {str(e)}")
+        return []
+
+
+def get_available_neighbourhoods(data: pd.DataFrame) -> List[str]:
+    """
+    Get list of available neighbourhoods from the data.
+
+    Args:
+        data: Collision data DataFrame
+
+    Returns:
+        List of available neighbourhoods, sorted
+    """
+    if data is None or data.empty:
+        return []
+
+    try:
+        neighbourhoods = data[DataColumn.NEIGHBOURHOOD.value].dropna().unique()
+        return sorted(neighbourhoods.tolist())
+    except Exception as e:
+        logger.error(f"Error getting available neighbourhoods: {str(e)}")
+        return []
 
 
 def get_data_summary(data: pd.DataFrame) -> Dict[str, Any]:
@@ -177,6 +290,60 @@ def filter_data_by_date_range(data: pd.DataFrame,
         return data
 
 
+def filter_data_by_year(data: pd.DataFrame, selected_years: List[int]) -> pd.DataFrame:
+    """
+    Filter data by selected years.
+
+    Args:
+        data: Collision data DataFrame
+        selected_years: List of years to include, or empty list for all years
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty or not selected_years:
+        return data
+
+    try:
+        # Extract year from DATE column
+        data_years = pd.to_datetime(data[DataColumn.DATE.value]).dt.year
+        mask = data_years.isin(selected_years)
+        filtered_data = data[mask].copy()
+
+        logger.info(f"Filtered data by years {selected_years}, reduced from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error filtering data by year: {str(e)}")
+        return data
+
+
+def filter_data_by_neighbourhood(data: pd.DataFrame, selected_neighbourhoods: List[str]) -> pd.DataFrame:
+    """
+    Filter data by selected neighbourhoods.
+
+    Args:
+        data: Collision data DataFrame
+        selected_neighbourhoods: List of neighbourhoods to include, or empty list for all neighbourhoods
+
+    Returns:
+        Filtered DataFrame
+    """
+    if data is None or data.empty or not selected_neighbourhoods:
+        return data
+
+    try:
+        mask = data[DataColumn.NEIGHBOURHOOD.value].isin(selected_neighbourhoods)
+        filtered_data = data[mask].copy()
+
+        logger.info(f"Filtered data by neighbourhoods {selected_neighbourhoods}, reduced from {len(data)} to {len(filtered_data)} rows")
+        return filtered_data
+
+    except Exception as e:
+        logger.error(f"Error filtering data by neighbourhood: {str(e)}")
+        return data
+
+
 def apply_advanced_filters(data: pd.DataFrame, filters: Dict[str, Any]) -> pd.DataFrame:
     """
     Apply advanced filters to the data.
@@ -194,6 +361,11 @@ def apply_advanced_filters(data: pd.DataFrame, filters: Dict[str, Any]) -> pd.Da
     filtered_data = data.copy()
 
     try:
+        # Year filter
+        if 'years' in filters and filters['years']:
+            data_years = pd.to_datetime(filtered_data[DataColumn.DATE.value]).dt.year
+            filtered_data = filtered_data[data_years.isin(filters['years'])]
+
         # Neighbourhood filter
         if 'neighbourhoods' in filters and filters['neighbourhoods']:
             filtered_data = filtered_data[

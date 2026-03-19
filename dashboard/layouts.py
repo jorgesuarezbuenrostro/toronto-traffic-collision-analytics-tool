@@ -65,8 +65,63 @@ def render_sidebar() -> Dict[str, Any]:
                 controls["analysis_key"] = key
                 break
 
-        # Date range filter
+        # Filters section
         st.subheader("Filters")
+
+        # Get current data for filter options
+        data = get_session_data(SESSION_KEYS["collision_data"])
+
+        # Year filter
+        if data is not None and not data.empty:
+            from .components.data_loader import get_available_years
+            available_years = get_available_years(data)
+            if available_years:
+                year_options = ["All"] + [str(year) for year in available_years]
+                selected_years_display = st.multiselect(
+                    "Select Years",
+                    year_options,
+                    default=["All"],
+                    help="Filter collisions by year. Select 'All' or specific years.",
+                    key="sidebar_year_filter"
+                )
+
+                # Convert to actual years for filtering
+                if "All" in selected_years_display:
+                    controls["selected_years"] = available_years
+                else:
+                    controls["selected_years"] = [int(year) for year in selected_years_display]
+            else:
+                controls["selected_years"] = []
+        else:
+            st.info("Load data to see year filter options")
+            controls["selected_years"] = []
+
+        # Neighbourhood filter
+        if data is not None and not data.empty:
+            from .components.data_loader import get_available_neighbourhoods
+            available_neighbourhoods = get_available_neighbourhoods(data)
+            if available_neighbourhoods:
+                neighbourhood_options = ["All"] + available_neighbourhoods
+                selected_neighbourhoods_display = st.multiselect(
+                    "Select Neighbourhoods",
+                    neighbourhood_options,
+                    default=["All"],
+                    help="Filter collisions by neighbourhood. Select 'All' or specific neighbourhoods.",
+                    key="sidebar_neighbourhood_filter"
+                )
+
+                # Convert to actual neighbourhoods for filtering
+                if "All" in selected_neighbourhoods_display:
+                    controls["selected_neighbourhoods"] = available_neighbourhoods
+                else:
+                    controls["selected_neighbourhoods"] = selected_neighbourhoods_display
+            else:
+                controls["selected_neighbourhoods"] = []
+        else:
+            st.info("Load data to see neighbourhood filter options")
+            controls["selected_neighbourhoods"] = []
+
+        # Date range filter (legacy - can be removed if not needed)
         date_range = st.date_input(
             "Date Range",
             value=get_session_data("date_range", ("2020-01-01", "2024-12-31")),
@@ -96,6 +151,51 @@ def render_sidebar() -> Dict[str, Any]:
             controls["export_data"] = False
 
         return controls
+
+
+def render_advanced_filters() -> Dict[str, Any]:
+    """
+    Render advanced filter controls.
+
+    Returns:
+        Dictionary of advanced filter values
+    """
+    filters = {}
+
+    # Collision type filter
+    collision_types = ["REAR END", "ANGLE", "SIDESWIPE", "TURNING MOVEMENT", "PEDESTRIAN"]
+    selected_collision_types = st.multiselect(
+        "Collision Types",
+        collision_types,
+        help="Filter by collision type",
+        key="advanced_collision_type_filter"
+    )
+    if selected_collision_types:
+        filters["collision_types"] = selected_collision_types
+
+    # Vehicle type filter
+    vehicle_types = ["Automobile", "Truck", "Motorcycle", "Bicycle", "Pedestrian", "Cyclist"]
+    selected_vehicle_types = st.multiselect(
+        "Vehicle Types",
+        vehicle_types,
+        help="Filter by vehicle type involved",
+        key="advanced_vehicle_type_filter"
+    )
+    if selected_vehicle_types:
+        filters["vehicle_types"] = selected_vehicle_types
+
+    # Severity filter
+    severity_levels = ["Non-Injury", "Injury", "Fatal"]
+    selected_severity = st.multiselect(
+        "Severity Levels",
+        severity_levels,
+        help="Filter by collision severity",
+        key="advanced_severity_filter"
+    )
+    if selected_severity:
+        filters["severity_levels"] = selected_severity
+
+    return filters
 
 
 def render_advanced_filters() -> Dict[str, Any]:
