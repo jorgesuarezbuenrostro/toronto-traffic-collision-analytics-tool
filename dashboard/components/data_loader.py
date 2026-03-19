@@ -110,7 +110,9 @@ def load_collision_data(
             # Convert boolean indicators to numeric (0/1) for dashboard metrics
             for col in ["INJURY_COLLISIONS", "FTR_COLLISIONS", "PD_COLLISIONS"]:
                 if col in df.columns:
-                    df[col] = df[col].astype(str).str.upper().map({"TRUE": 1, "FALSE": 0, "YES": 1, "NO": 0})
+                    df[col] = df[col].astype(str).str.upper().map({
+                        "TRUE": 1, "FALSE": 0, "YES": 1, "NO": 0, "1": 1, "0": 0
+                    }).fillna(0).astype(int)
 
         # Validate the loaded data
         is_valid, error_msg = validate_dataframe(df)
