@@ -110,7 +110,9 @@ def load_collision_data(
             # Convert boolean indicators to numeric (0/1) for dashboard metrics
             for col in ["INJURY_COLLISIONS", "FTR_COLLISIONS", "PD_COLLISIONS"]:
                 if col in df.columns:
-                    df[col] = df[col].astype(str).str.upper().map({"TRUE": 1, "FALSE": 0, "YES": 1, "NO": 0})
+                    df[col] = df[col].astype(str).str.upper().map({
+                        "TRUE": 1, "FALSE": 0, "YES": 1, "NO": 0, "1": 1, "0": 0
+                    }).fillna(0).astype(int)
 
         # Validate the loaded data
         is_valid, error_msg = validate_dataframe(df)
@@ -232,20 +234,60 @@ def get_data_summary(data: pd.DataFrame) -> Dict[str, Any]:
     try:
         summary = {
             'total_collisions': len(data),
-            'date_range': f"{data[DataColumn.DATE.value].min().date()} to {data[DataColumn.DATE.value].max().date()}",
-            'unique_neighbourhoods': data[DataColumn.NEIGHBOURHOOD.value].nunique(),
-            'injury_collisions': data[DataColumn.INJURY_COLLISIONS.value].sum(),
-            'fatal_collisions': data[DataColumn.FATAL_COLLISIONS.value].sum(),
-            'most_common_hour': data[DataColumn.HOUR.value].mode().iloc[0] if not data[DataColumn.HOUR.value].empty else None,
-            'most_common_collision_type': data[DataColumn.COLLISION_TYPE.value].mode().iloc[0] if not data[DataColumn.COLLISION_TYPE.value].empty else None
         }
+
+        # Date range
+        date_col = DataColumn.DATE.value
+        if date_col in data.columns and not data[date_col].empty:
+            summary['date_range'] = f"{data[date_col].min().date()} to {data[date_col].max().date()}"
+        else:
+            summary['date_range'] = "N/A"
+
+        # Unique neighbourhoods
+        neigh_col = DataColumn.NEIGHBOURHOOD.value
+        if neigh_col in data.columns:
+            summary['unique_neighbourhoods'] = data[neigh_col].nunique()
+        else:
+            summary['unique_neighbourhoods'] = 0
+
+        # Injury collisions
+        injury_col = DataColumn.INJURY_COLLISIONS.value
+        if injury_col in data.columns:
+            summary['injury_collisions'] = pd.to_numeric(data[injury_col], errors='coerce').fillna(0).sum()
+        else:
+            summary['injury_collisions'] = 0
+
+        # Fatal collisions
+        fatal_col = DataColumn.FATAL_COLLISIONS.value
+        if fatal_col in data.columns:
+            summary['fatal_collisions'] = pd.to_numeric(data[fatal_col], errors='coerce').fillna(0).sum()
+        else:
+            summary['fatal_collisions'] = 0
+
+        # Most common hour
+        hour_col = DataColumn.HOUR.value
+        if hour_col in data.columns and not data[hour_col].empty:
+            summary['most_common_hour'] = data[hour_col].mode().iloc[0]
+        else:
+            summary['most_common_hour'] = None
+
+        # Most common collision type
+        collision_col = DataColumn.COLLISION_TYPE.value
+        if collision_col in data.columns and not data[collision_col].empty:
+            summary['most_common_collision_type'] = data[collision_col].mode().iloc[0]
+        else:
+            summary['most_common_collision_type'] = None
 
         # Calculate rates
         total_collisions = summary['total_collisions']
         if total_collisions > 0:
             summary['injury_rate'] = summary['injury_collisions'] / total_collisions
             summary['fatality_rate'] = summary['fatal_collisions'] / total_collisions
-            summary['daily_average'] = total_collisions / max(1, data[DataColumn.DATE.value].nunique())
+            date_col = DataColumn.DATE.value
+            if date_col in data.columns:
+                summary['daily_average'] = total_collisions / max(1, data[date_col].nunique())
+            else:
+                summary['daily_average'] = 0
 
         # Add data quality metrics
         quality_metrics = calculate_data_quality_metrics(data)
