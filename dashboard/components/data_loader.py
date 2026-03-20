@@ -24,7 +24,7 @@ from ..constants import DataColumn
 # Import data pipeline utilities
 try:
     from src.analytics_core import load_data as pipeline_load_data, clean_data, add_severity_category
-    from src.clean_analytical import clean_analytical_fields
+    from src.cleaning.clean_analytical import clean_analytical_fields
     from src.time_processing import standardize_time_fields
     PIPELINE_AVAILABLE = True
 except ImportError:

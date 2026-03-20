@@ -98,8 +98,8 @@ The resulting dataframe can then be used for visualization or dashboard
 components.
 """
 
-
 import pandas as pd
+from src.cleaning.clean_analytical import clean_analytical_fields
 
 
 def load_data(file_path: str) -> pd.DataFrame:
@@ -151,113 +151,6 @@ def basic_eda(df: pd.DataFrame) -> None:
 
     print("\n===== NUMERIC SUMMARY =====")
     print(df.describe())
-
-
-def clean_data(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Clean the Toronto Traffic Collisions dataset.
-
-    Cleaning steps
-    --------------
-    1. Convert OCC_DATE to datetime.
-    2. Standardize YES/NO indicator columns to boolean values.
-    3. Flag rows with invalid geographic coordinates (0 values).
-    4. Handle small number of missing values in indicator columns.
-    5. Ensure numeric columns have correct types.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Raw collision dataset.
-
-    Returns
-    -------
-    pd.DataFrame
-        Cleaned dataframe ready for analysis.
-    """
-
-    df = df.copy()
-
-    # -----------------------------
-    # Convert date column
-    # -----------------------------
-    df["OCC_DATE"] = pd.to_datetime(df["OCC_DATE"], errors="coerce")
-
-    # -----------------------------
-    # Convert YES/NO flags to boolean
-    # -----------------------------
-    flag_cols = [
-        "AUTOMOBILE",
-        "MOTORCYCLE",
-        "PASSENGER",
-        "BICYCLE",
-        "PEDESTRIAN",
-    ]
-
-    for col in flag_cols:
-        df[col] = (
-            df[col]
-            .astype(str)
-            .str.strip()
-            .str.upper()
-            .map({"YES": True, "NO": False})
-        )
-
-    # -----------------------------
-    # Convert collision indicators
-    # -----------------------------
-    collision_cols = [
-        "INJURY_COLLISIONS",
-        "FTR_COLLISIONS",
-        "PD_COLLISIONS",
-    ]
-
-    for col in collision_cols:
-        df[col] = (
-            df[col]
-            .astype(str)
-            .str.strip()
-            .str.upper()
-            .map({"YES": True, "NO": False})
-        )
-
-    # -----------------------------
-    # Flag invalid geographic coordinates
-    # -----------------------------
-    df["valid_coordinates"] = (
-        (df["LAT_WGS84"] != 0) &
-        (df["LONG_WGS84"] != 0)
-    )
-
-    # -----------------------------
-    # Drop rows with remaining critical missing values
-    # (dataset only had 4)
-    # -----------------------------
-    df = df.dropna(
-        subset=flag_cols + collision_cols
-    )
-
-
-    # -----------------------------
-    # Add derived severity feature
-    # -----------------------------
-    df = add_severity_category(df)
-
-    # -----------------------------
-    # Reset index after filtering
-    # -----------------------------
-    df = df.reset_index(drop=True)
-
-    print("\n===== CLEANING DATASET =====")
-    print("\n Converting dates...")
-    print("\n Standardizing boolean columns...")
-    print("\n Flagging invalid coordinates...")
-    print("\n Dropping rows with critical missing values...")
-    print("\n Ensuring correct data types...")
-    print("\n Rows after cleaning:", len(df))
-    print("  |-- Shape:", df.shape)
-
-    return df
 
 
 def aggregate_metrics(

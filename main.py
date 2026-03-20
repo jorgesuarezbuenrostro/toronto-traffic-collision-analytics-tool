@@ -1,8 +1,9 @@
 from pathlib import Path
 import pandas as pd
 import os
-from src.analytics_core import add_severity_category, clean_data, load_data, basic_eda
-from src.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
+from src.analytics_core import load_data, basic_eda
+from src.cleaning.general_cleaning import clean_data
+from src.cleaning.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
 from src.severity_analysis import fatal_hotspots_by_neighbourhood, severity_by_hour, severity_by_pedestrian, severity_distribution
 from src.time_processing import identify_time_columns, standardize_time_fields, validate_time_fields
 from src.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
