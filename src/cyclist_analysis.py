@@ -1,5 +1,6 @@
 import pandas as pd
-from src.analytics_core import aggregate_metrics
+
+from src.utils.analysis_helpers import summarize_binary_involvement
 
 
 def analyze_cyclist_involvement(
@@ -22,7 +23,7 @@ def analyze_cyclist_involvement(
         Column containing cyclist involvement values.
 
     include_unknown : bool, default=False
-        Whether missing or blank values should be grouped as "Unknown".
+        Whether missing or unrecognized values should be grouped as "Unknown".
 
     Returns
     -------
@@ -33,52 +34,11 @@ def analyze_cyclist_involvement(
 
         The output is sorted in descending order by collision count.
     """
-    if bicycle_col not in df.columns:
-        raise KeyError(f"Required column '{bicycle_col}' not found in dataframe.")
-
-    working_df = df.copy()
-
-    working_df[bicycle_col] = (
-        working_df[bicycle_col]
-        .astype("string")
-        .str.strip()
-        .str.upper()
+    return summarize_binary_involvement(
+        df=df,
+        indicator_col=bicycle_col,
+        output_col="Cyclist_Involvement",
+        positive_label="Cyclist Involved",
+        negative_label="No Cyclist Involved",
+        include_unknown=include_unknown
     )
-
-    if include_unknown:
-        working_df[bicycle_col] = working_df[bicycle_col].fillna("UNKNOWN")
-        working_df.loc[
-            working_df[bicycle_col] == "",
-            bicycle_col
-        ] = "UNKNOWN"
-    else:
-        working_df = working_df[
-            working_df[bicycle_col].notna()
-            & (working_df[bicycle_col] != "")
-        ].copy()
-
-    mapping = {
-        "YES": "Cyclist Involved",
-        "NO": "No Cyclist Involved",
-        "UNKNOWN": "Unknown"
-    }
-
-    working_df["Cyclist_Involvement"] = (
-        working_df[bicycle_col]
-        .replace(mapping)
-        .astype("string")
-    )
-
-    result = aggregate_metrics(
-        working_df,
-        group_cols=["Cyclist_Involvement"],
-        aggregations={
-            "Collision_Count": ("Cyclist_Involvement", "count")
-        },
-        sort_by="Collision_Count",
-        ascending=False
-    )
-
-    result["Cyclist_Involvement"] = result["Cyclist_Involvement"].astype("string")
-
-    return result.reset_index(drop=True)

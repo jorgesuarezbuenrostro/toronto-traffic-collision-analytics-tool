@@ -19,12 +19,6 @@ Functions
 load_data(file_path)
     Loads the traffic collision dataset from a CSV file into a pandas DataFrame.
 
-clean_data(df)
-    Cleans the raw dataset by:
-    - converting date fields to datetime
-    - standardizing YES/NO indicator columns to boolean
-    - handling missing values
-    - preparing the dataset for analysis.
 
 aggregate_metrics(df, group_cols, aggregations, sort_by=None, ascending=False)
     Generic aggregation utility used to compute grouped statistics such as
@@ -84,7 +78,6 @@ Typical workflow
 ----------------
 
     df = load_data(path)
-    df = clean_data(df)
 
     filtered = apply_filters(df, {"PEDESTRIAN": True})
 
@@ -99,7 +92,6 @@ components.
 """
 
 import pandas as pd
-from src.cleaning.clean_analytical import clean_analytical_fields
 
 
 def load_data(file_path: str) -> pd.DataFrame:
@@ -121,36 +113,6 @@ def load_data(file_path: str) -> pd.DataFrame:
     print("Total Rows:", len(df))
     return df
 
-
-def basic_eda(df: pd.DataFrame) -> None:
-    """
-    Print basic exploratory data analysis information.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Dataset to analyze.
-    """
-
-    print("\n===== DATASET SHAPE =====")
-    print(df.shape)
-
-    print("\n===== DATA TYPES =====")
-    print(df.dtypes)
-
-    print("\n===== FIRST 5 ROWS =====")
-    print(df.head())
-
-    print("\n===== MISSING VALUES =====")
-    print(df.isnull().sum())
-
-    print("\n===== INVALID COORDINATES =====")
-    invalid_coords = df[(df["LAT_WGS84"] == 0) | (df["LONG_WGS84"] == 0)]
-    print("Invalid rows (LAT_WGS84 == 0 OR LONG_WGS84 == 0):", len(invalid_coords))
-    print("Percentage:", len(invalid_coords) / len(df))
-
-    print("\n===== NUMERIC SUMMARY =====")
-    print(df.describe())
 
 
 def aggregate_metrics(

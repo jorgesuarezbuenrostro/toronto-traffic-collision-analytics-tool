@@ -1,7 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import os
-from src.analytics_core import load_data, basic_eda
+from src.analytics_core import load_data
 from src.cleaning.general_cleaning import clean_data
 from src.cleaning.clean_analytical import clean_analytical_fields, validate_clean_analytical_fields
 from src.severity_analysis import fatal_hotspots_by_neighbourhood, severity_by_hour, severity_by_pedestrian, severity_distribution
@@ -18,7 +18,6 @@ DATA_PATH = os.path.join(BASE_DIR, "data", "Traffic_Collisions_Open_Data.csv")
 def main():
 
     df = load_data(DATA_PATH)
-    basic_eda(df)
     df = clean_data(df)
     # ==================================================
     # US5 - Clean Key Analytical Fields
