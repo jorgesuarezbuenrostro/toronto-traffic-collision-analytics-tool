@@ -23,9 +23,9 @@ from ..constants import DataColumn
 
 # Import data pipeline utilities
 try:
-    from data_pipeline.analytics_core import load_data as pipeline_load_data, clean_data, add_severity_category
-    from data_pipeline.clean_analytical import clean_analytical_fields
-    from data_pipeline.time_processing import standardize_time_fields
+    from src.analytics_core import load_data as pipeline_load_data, clean_data, add_severity_category
+    from src.cleaning.clean_analytical import clean_analytical_fields
+    from src.time_processing import standardize_time_fields
     PIPELINE_AVAILABLE = True
 except ImportError:
     PIPELINE_AVAILABLE = False
@@ -146,7 +146,7 @@ def load_collision_data_from_file(file_path: str) -> Optional[pd.DataFrame]:
 
         # Try to import data pipeline functions
         try:
-            from data_pipeline.analytics_core import load_data, clean_data
+            from src.analytics_core import load_data, clean_data
             df = load_data(file_path)
             df = clean_data(df)
         except ImportError:

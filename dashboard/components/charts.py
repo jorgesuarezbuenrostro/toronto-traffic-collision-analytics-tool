@@ -27,18 +27,18 @@ logger = setup_logging()
 
 # Try to import analytical functions from the data pipeline
 try:
-    from data_pipeline.collision_analysis import (
+    from src.collision_analysis import (
         analyze_collisions_by_hour,
         analyze_top_neighbourhoods_by_collision_count
     )
-    from data_pipeline.severity_analysis import (
+    from src.severity_analysis import (
         severity_distribution,
         severity_by_hour,
         severity_by_pedestrian,
         fatal_hotspots_by_neighbourhood
     )
-    from data_pipeline.pedestrian_involvement_collisions import analyze_pedestrian_involvement
-    from data_pipeline.cyclist_involvement_collision import analyze_cyclist_involvement
+    from src.pedestrian_analysis import analyze_pedestrian_involvement
+    from src.cyclist_analysis import analyze_cyclist_involvement
 
     logger.info("Successfully imported data pipeline analysis functions")
 except ImportError:

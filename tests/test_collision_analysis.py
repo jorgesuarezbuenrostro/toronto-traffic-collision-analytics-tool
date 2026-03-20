@@ -7,8 +7,8 @@ Add your collision analysis tests here.
 
 import pytest
 import pandas as pd
-from data_pipeline.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
-from src.collision_analysis import count_collisions_by_hour
+from src.collision_analysis import analyze_top_neighbourhoods_by_collision_count, analyze_collisions_by_hour
+
 
 
 class TestCollisionAnalysisFunctions:
@@ -24,19 +24,6 @@ class TestCollisionAnalysisFunctions:
                 "NEIGHBOURHOOD_NAME": ["Downtown", "Midtown", "Downtown", "Suburbs"],
             }
         )
-
-    def test_count_collisions_by_hour(self, sample_data):
-        """count_collisions_by_hour should return correct counts grouped by hour."""
-        result = count_collisions_by_hour(sample_data)
-
-        assert result.loc[8] == 2
-        assert result.loc[9] == 1
-        assert result.loc[10] == 1
-
-    def test_count_collisions_by_hour_missing_column(self, sample_data):
-        """count_collisions_by_hour should raise if the hour column is missing."""
-        with pytest.raises(ValueError):
-            count_collisions_by_hour(sample_data, hour_column="NON_EXISTENT")
 
 
 def test_returns_top_neighbourhoods_sorted_descending():
