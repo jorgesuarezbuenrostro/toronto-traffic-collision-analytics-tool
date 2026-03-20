@@ -158,6 +158,12 @@ def render_advanced_filters() -> Dict[str, Any]:
     else:
         available_neighbourhoods = []
 
+    severity_options = {
+        "Non-Injury": "PROPERTY",
+        "Injury": "INJURY",
+        "Fatal": "FATAL",
+    }
+
     col1, col2 = st.columns(2)
 
     with col1:
@@ -170,24 +176,18 @@ def render_advanced_filters() -> Dict[str, Any]:
         if neighbourhood_filter:
             filters["neighbourhoods"] = neighbourhood_filter
 
-        severity_levels = st.multiselect(
+        selected_severity_labels = st.multiselect(
             "Severity Levels",
-            ["Non-Injury", "Injury", "Fatal"],
+            list(severity_options.keys()),
             help="Filter by severity",
             key="advanced_severity_filter"
         )
-        if severity_levels:
-            filters["severity_levels"] = severity_levels
 
-    with col2:
-        vehicle_types = st.multiselect(
-            "Vehicle Types",
-            ["Automobile", "Truck", "Motorcycle", "Bicycle", "Pedestrian", "Cyclist"],
-            help="Filter by vehicle type",
-            key="advanced_vehicle_type_filter"
-        )
-        if vehicle_types:
-            filters["vehicle_types"] = vehicle_types        
+        if selected_severity_labels:
+            filters["severity_levels"] = [
+                severity_options[label] for label in selected_severity_labels
+            ]
+            filters["severity_labels"] = selected_severity_labels
 
     return filters
 
@@ -206,11 +206,17 @@ def render_metric_grid(metrics: List[Dict[str, Any]], columns: int = 4) -> None:
         for j, metric in enumerate(row_metrics):
             with cols[j]:
                 color = metric.get("color", DASHBOARD_CONFIG["theme"]["primary_color"])
+
+                delta_html = ""
+                if metric.get("delta"):
+                    delta_html = f'<p style="margin: 0.4rem 0 0 0; font-size: 0.95rem; color: #2E7D32; font-weight: 600;">{metric["delta"]}</p>'
+
                 st.markdown(
                     f"""
-                    <div class="{CSS_CLASSES['metric_card']}" style="border-left-color: {color}; min-height: 160px;">
+                    <div class="{CSS_CLASSES['metric_card']}" style="border-left-color: {color}; min-height: 110px; padding: 0.7rem;">
                         <h4 style="margin: 0; color: {color};">{metric["label"]}</h4>
-                        <h2 style="margin: 0.75rem 0 0.25rem 0;">{metric["value"]}</h2>
+                        <h2 style="margin: 0.5rem 0 0.15rem 0; font-size: 1.8rem;">{metric["value"]}</h2>
+                        {delta_html}
                     </div>
                     """,
                     unsafe_allow_html=True
@@ -239,19 +245,18 @@ def render_chart_section(title: str, chart_function: Callable, *args, **kwargs) 
         st.info("Please check your data and try again.")
 
 
-def render_data_preview(data: Any, max_rows: int = 50, title: str = "Data Preview") -> None:
+def render_data_preview(data, title: str = None):
     """
-    Render a data preview section.
+    Render a preview of the dataframe.
     """
-    with st.expander(f"🔍 {title}", expanded=False):
-        if hasattr(data, "head"):
-            st.dataframe(data.head(max_rows), use_container_width=True)
-            if len(data) > max_rows:
-                st.caption(f"Showing first {max_rows:,} of {len(data):,} rows")
-        elif isinstance(data, dict):
-            st.json(data)
-        else:
-            st.write(data)
+    if title:
+        st.subheader(title)
+
+    if data is None or data.empty:
+        st.info("No data available for preview.")
+        return
+
+    st.dataframe(data.head(10), use_container_width=True)
 
 
 def render_success_message(message: str) -> None:
@@ -274,15 +279,29 @@ def render_empty_state(
     action_function: Callable = None
 ) -> None:
     """
-    Render an empty state with optional action button.
+    Render an empty state with improved centered landing layout.
     """
-    col1, col2, col3 = st.columns([1, 2.2, 1])
+    col1, col2, col3 = st.columns([1, 2.5, 1])
 
     with col2:
-        st.markdown("## Ready to explore Toronto collision patterns?")
-        st.caption("Load the dataset to unlock metrics, charts, and safety insights.")
+
+        st.markdown(
+            "<h2 style='text-align: center;'>Ready to explore Toronto collision patterns?</h2>",
+            unsafe_allow_html=True
+        )
+
+        st.markdown(
+            "<p style='text-align: center;'>Load the dataset to unlock metrics, charts, and safety insights.</p>",
+            unsafe_allow_html=True
+        )
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
         st.info(message)
 
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        
         if action_text and action_function:
             if st.button(
                 action_text,
@@ -290,6 +309,7 @@ def render_empty_state(
                 key=f"empty_state_action_button_{action_text.lower().replace(' ', '_')}"
             ):
                 action_function()
+
 
 def render_story_block(title: str, description: str, insight: str = None) -> None:
     """

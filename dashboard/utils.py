@@ -41,6 +41,11 @@ def _get_date_column(df: pd.DataFrame) -> Optional[str]:
             return col
     return None
 
+def _get_hour_column_for_display(data: pd.DataFrame) -> Optional[str]:
+    for col in ["Hour", "OCC_HOUR_STD", "OCC_HOUR", "HOUR"]:
+        if col in data.columns:
+            return col
+    return None
 
 def _get_neighbourhood_column(df: pd.DataFrame) -> Optional[str]:
     """Return the first available neighbourhood column used by the dashboard."""
@@ -49,6 +54,21 @@ def _get_neighbourhood_column(df: pd.DataFrame) -> Optional[str]:
             return col
     return None
 
+def _get_lat_lon_columns(data: pd.DataFrame) -> tuple[Optional[str], Optional[str]]:
+    lat_col = None
+    lon_col = None
+
+    for col in ["Latitude", "LAT_WGS84", "LATITUDE"]:
+        if col in data.columns:
+            lat_col = col
+            break
+
+    for col in ["Longitude", "LONG_WGS84", "LONGITUDE"]:
+        if col in data.columns:
+            lon_col = col
+            break
+
+    return lat_col, lon_col
 
 def _resolve_validation_columns(validation_level: str) -> List[str]:
     """
@@ -216,7 +236,7 @@ def format_percentage(value: float, decimals: int = 1) -> str:
 
 def calculate_data_quality_metrics(df: pd.DataFrame) -> Dict[str, Any]:
     """
-    Calculate comprehensive data quality metrics.
+    Calculate comprehensive data quality metrics for dashboard display.
 
     Args:
         df: DataFrame to analyze
@@ -225,33 +245,66 @@ def calculate_data_quality_metrics(df: pd.DataFrame) -> Dict[str, Any]:
         Dictionary of quality metrics
     """
     if df is None or df.empty:
-        return {}
+        return {
+            "total_rows": 0,
+            "total_columns": 0,
+            "total_cells": 0,
+            "missing_cells": 0,
+            "missing_percentage": 0.0,
+            "duplicate_rows": 0,
+            "duplicate_percentage": 0.0,
+            "completeness_score": 0.0,
+            "completeness_ratio": 0.0,
+            "valid_coordinate_count": 0,
+            "valid_coordinate_ratio": 0.0,
+            "missing_value_count": 0,
+            "column_completeness": {},
+        }
 
-    metrics = {
-        "total_rows": len(df),
-        "total_columns": len(df.columns),
-        "total_cells": len(df) * len(df.columns),
-        "missing_cells": df.isnull().sum().sum(),
-        "missing_percentage": 0.0,
-        "duplicate_rows": df.duplicated().sum(),
-        "duplicate_percentage": 0.0,
-        "completeness_score": 0.0
-    }
+    total_rows = len(df)
+    total_columns = len(df.columns)
+    total_cells = total_rows * total_columns
+    missing_cells = int(df.isnull().sum().sum())
+    duplicate_rows = int(df.duplicated().sum())
 
-    if metrics["total_cells"] > 0:
-        metrics["missing_percentage"] = metrics["missing_cells"] / metrics["total_cells"]
-        metrics["completeness_score"] = 1 - metrics["missing_percentage"]
+    missing_percentage = (missing_cells / total_cells) if total_cells > 0 else 0.0
+    completeness_ratio = 1 - missing_percentage if total_cells > 0 else 0.0
+    duplicate_percentage = (duplicate_rows / total_rows) if total_rows > 0 else 0.0
 
-    if len(df) > 0:
-        metrics["duplicate_percentage"] = metrics["duplicate_rows"] / len(df)
+    # Detect coordinate columns robustly
+    lat_candidates = ["LAT_WGS84", "LATITUDE", "lat", "latitude"]
+    lon_candidates = ["LONG_WGS84", "LONGITUDE", "lon", "longitude"]
+
+    lat_col = next((col for col in lat_candidates if col in df.columns), None)
+    lon_col = next((col for col in lon_candidates if col in df.columns), None)
+
+    if lat_col and lon_col:
+        valid_coordinate_count = int(df[[lat_col, lon_col]].dropna().shape[0])
+        valid_coordinate_ratio = valid_coordinate_count / total_rows if total_rows > 0 else 0.0
+    else:
+        valid_coordinate_count = 0
+        valid_coordinate_ratio = 0.0
 
     # Column-wise completeness
     column_completeness = {}
     for col in df.columns:
-        completeness = 1 - (df[col].isnull().sum() / len(df))
-        column_completeness[col] = completeness
+        column_completeness[col] = 1 - (df[col].isnull().sum() / total_rows) if total_rows > 0 else 0.0
 
-    metrics["column_completeness"] = column_completeness
+    metrics = {
+        "total_rows": total_rows,
+        "total_columns": total_columns,
+        "total_cells": total_cells,
+        "missing_cells": missing_cells,
+        "missing_percentage": missing_percentage,
+        "duplicate_rows": duplicate_rows,
+        "duplicate_percentage": duplicate_percentage,
+        "completeness_score": completeness_ratio,
+        "completeness_ratio": completeness_ratio,
+        "valid_coordinate_count": valid_coordinate_count,
+        "valid_coordinate_ratio": valid_coordinate_ratio,
+        "missing_value_count": missing_cells,
+        "column_completeness": column_completeness,
+    }
 
     return metrics
 

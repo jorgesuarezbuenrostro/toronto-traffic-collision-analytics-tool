@@ -176,7 +176,7 @@ def display_data_quality_metrics(data: pd.DataFrame) -> None:
         },
         {
             "label": "Missing Values",
-            "value": format_number(quality.get("missing_value_count", 0)),
+            "value": format_percentage(quality.get("missing_percentage", 0)),
             "delta": "Across filtered dataset",
         },
     ]

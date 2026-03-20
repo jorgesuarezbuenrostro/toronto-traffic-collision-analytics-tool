@@ -323,9 +323,7 @@ def main():
         # Main content area
         if data is None or data.empty:
             render_empty_state(
-                message="Please load collision data from the sidebar to begin analysis.",
-                action_text="Load Collision Data",
-                action_function=handle_load_data,
+                message="Please load collision data from the sidebar to begin analysis."
             )
 
             st.markdown("### What you can explore")
@@ -380,8 +378,9 @@ def main():
         st.header(story["metrics_title"])
         st.caption(story["metrics_description"])
 
-        # Always show core overview metrics
-        display_key_metrics(data)
+        # Show overview metrics only in Overview tab
+        if analysis_key == "overview":
+            display_key_metrics(data)
 
         # Analysis-specific metrics
         if analysis_key == "severity_analysis":
@@ -417,7 +416,7 @@ def main():
             st.json(format_summary_for_display(summary))
 
         with st.expander("🔎 Filtered Data Preview", expanded=False):
-            render_data_preview(data, title="Filtered Data Preview")
+            render_data_preview(data, title=None)
 
     except Exception as e:
         logger.error(f"Dashboard error: {str(e)}")

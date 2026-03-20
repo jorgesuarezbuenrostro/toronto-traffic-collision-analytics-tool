@@ -15,7 +15,7 @@ import sys
 # Add src to path for imports
 sys.path.append(str(Path(__file__).parent.parent.parent))
 
-from ..utils import safe_dataframe_operation, setup_logging
+from ..utils import safe_dataframe_operation, setup_logging, _get_date_column, _get_neighbourhood_column, _get_lat_lon_columns, _get_hour_column_for_display
 from ..config import CHART_CONFIG
 from ..constants import AnalysisType, CHART_COLORS
 from ..layouts import render_chart_section
@@ -48,48 +48,6 @@ except ImportError:
     fatal_hotspots_by_neighbourhood = None
     analyze_pedestrian_involvement = None
     analyze_cyclist_involvement = None
-
-
-# --------------------------------------------------
-# Internal helpers
-# --------------------------------------------------
-def _get_date_column(data: pd.DataFrame) -> Optional[str]:
-    for col in ["Date", "OCC_DATE", "DATE"]:
-        if col in data.columns:
-            return col
-    return None
-
-
-def _get_hour_column_for_display(data: pd.DataFrame) -> Optional[str]:
-    for col in ["Hour", "OCC_HOUR_STD", "OCC_HOUR", "HOUR"]:
-        if col in data.columns:
-            return col
-    return None
-
-
-def _get_neighbourhood_column(data: pd.DataFrame) -> Optional[str]:
-    for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "NEIGHBOURHOOD"]:
-        if col in data.columns:
-            return col
-    return None
-
-
-def _get_lat_lon_columns(data: pd.DataFrame) -> tuple[Optional[str], Optional[str]]:
-    lat_col = None
-    lon_col = None
-
-    for col in ["Latitude", "LAT_WGS84", "LATITUDE"]:
-        if col in data.columns:
-            lat_col = col
-            break
-
-    for col in ["Longitude", "LONG_WGS84", "LONGITUDE"]:
-        if col in data.columns:
-            lon_col = col
-            break
-
-    return lat_col, lon_col
-
 
 # --------------------------------------------------
 # Public chart router
@@ -137,88 +95,150 @@ def display_overview_charts(data: pd.DataFrame) -> None:
     """Display overview charts showing general collision patterns."""
     col1, col2 = st.columns(2)
 
+    def count_positive_flags(df: pd.DataFrame, column_name: str) -> int:
+        """
+        Count positive / involved values in a robust way for indicator-style columns.
+        """
+        if column_name not in df.columns:
+            return 0
+
+        series = df[column_name]
+
+        if pd.api.types.is_bool_dtype(series):
+            return int(series.fillna(False).sum())
+
+        normalized = series.astype(str).str.strip().str.upper()
+
+        return int(
+            normalized.isin(
+                [
+                    "1",
+                    "TRUE",
+                    "YES",
+                    "Y",
+                    "INVOLVED",
+                    "PEDESTRIAN INVOLVED",
+                    "CYCLIST INVOLVED",
+                    "FATAL",
+                    "INJURY",
+                    "PROPERTY DAMAGE",
+                ]
+            ).sum()
+        )
+
     with col1:
-        if "IMPACTYPE" in data.columns:
-            collision_types = data["IMPACTYPE"].dropna().astype(str).value_counts().head(10)
-            fig = px.bar(
-                x=collision_types.values,
-                y=collision_types.index,
-                orientation="h",
-                title="Top 10 Collision Types",
-                labels={"x": "Count", "y": "Collision Type"},
-                color_discrete_sequence=[CHART_COLORS[0]]
-            )
-            fig.update_layout(
-                height=CHART_CONFIG["height"],
-                font=dict(size=CHART_CONFIG["fonts"]["label_size"])
-            )
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.info("Collision type data not available")
+        try:
+            outcome_candidates = [
+                ("Property Damage", "PD_COLLISIONS"),
+                ("Injury", "INJURY_COLLISIONS"),
+                ("Fatal", "FTR_COLLISIONS"),
+                ("Fatal", "FATAL_COLLISIONS"),
+            ]
+
+            outcome_counts = {}
+            fatal_added = False
+
+            for label, col in outcome_candidates:
+                if col in data.columns:
+                    if label == "Fatal" and fatal_added:
+                        continue
+
+                    count = count_positive_flags(data, col)
+                    if count > 0:
+                        outcome_counts[label] = count
+
+                    if label == "Fatal":
+                        fatal_added = True
+
+            if outcome_counts:
+                outcomes_df = (
+                    pd.DataFrame(
+                        {
+                            "Outcome": list(outcome_counts.keys()),
+                            "Count": list(outcome_counts.values()),
+                        }
+                    )
+                    .sort_values("Count", ascending=True)
+                )
+
+                fig = px.bar(
+                    outcomes_df,
+                    x="Count",
+                    y="Outcome",
+                    orientation="h",
+                    title="Collision Outcomes Summary",
+                    labels={"Count": "Collision Count", "Outcome": "Outcome"},
+                    color_discrete_sequence=[CHART_COLORS[0]],
+                    text="Count",
+                )
+
+                fig.update_traces(textposition="outside")
+                fig.update_layout(
+                    height=CHART_CONFIG["height"],
+                    font=dict(size=CHART_CONFIG["fonts"]["label_size"]),
+                    margin=dict(l=20, r=20, t=50, b=20),
+                )
+
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.info("Collision outcome data not available")
+        except Exception as e:
+            logger.error(f"Error generating collision outcomes chart: {str(e)}")
+            st.error("Unable to generate collision outcomes chart")
 
     with col2:
-        if "VEHTYPE" in data.columns:
-            vehicle_types = data["VEHTYPE"].dropna().astype(str).value_counts().head(8)
-            fig = px.pie(
-                values=vehicle_types.values,
-                names=vehicle_types.index,
-                title="Primary Vehicle Types Involved",
-                color_discrete_sequence=CHART_COLORS[:len(vehicle_types)]
-            )
-            st.plotly_chart(fig, use_container_width=True)
-        else:
-            st.info("Vehicle type data not available")
+        try:
+            involvement_candidates = [
+                ("Automobile", "AUTOMOBILE"),
+                ("Passenger", "PASSENGER"),
+                ("Pedestrian", "PEDESTRIAN"),
+                ("Bicycle", "BICYCLE"),
+                ("Motorcycle", "MOTORCYCLE"),
+            ]
 
-    with st.expander("🧍 Pedestrian & Cyclist Involvement"):
-        row1, row2 = st.columns(2)
+            involvement_counts = {}
 
-        with row1:
-            if analyze_pedestrian_involvement is not None:
-                try:
-                    ped_df = analyze_pedestrian_involvement(data, include_unknown=True)
-                    fig = px.bar(
-                        ped_df,
-                        x="Collision_Count",
-                        y="Pedestrian_Involvement",
-                        orientation="h",
-                        title="Pedestrian Involvement",
-                        labels={
-                            "Collision_Count": "Collision Count",
-                            "Pedestrian_Involvement": "Involvement"
-                        },
-                        color_discrete_sequence=[CHART_COLORS[4]]
+            for label, col in involvement_candidates:
+                if col in data.columns:
+                    count = count_positive_flags(data, col)
+                    if count > 0:
+                        involvement_counts[label] = count
+
+            if involvement_counts:
+                involvement_df = (
+                    pd.DataFrame(
+                        {
+                            "Category": list(involvement_counts.keys()),
+                            "Count": list(involvement_counts.values()),
+                        }
                     )
-                    fig.update_layout(height=CHART_CONFIG["height"])
-                    st.plotly_chart(fig, use_container_width=True)
-                except Exception as e:
-                    logger.error(f"Error generating pedestrian involvement chart: {str(e)}")
-                    st.error("Unable to generate pedestrian involvement chart")
-            else:
-                st.info("Pedestrian involvement analysis not available")
+                    .sort_values("Count", ascending=True)
+                )
 
-        with row2:
-            if analyze_cyclist_involvement is not None:
-                try:
-                    cyc_df = analyze_cyclist_involvement(data, include_unknown=True)
-                    fig = px.bar(
-                        cyc_df,
-                        x="Collision_Count",
-                        y="Cyclist_Involvement",
-                        orientation="h",
-                        title="Cyclist Involvement",
-                        labels={
-                            "Collision_Count": "Collision Count",
-                            "Cyclist_Involvement": "Involvement"
-                        },
-                        color_discrete_sequence=[CHART_COLORS[5]]
-                    )
-                    fig.update_layout(height=CHART_CONFIG["height"])
-                    st.plotly_chart(fig, use_container_width=True)
-                except Exception as e:
-                    logger.error(f"Error generating cyclist involvement chart: {str(e)}")
-                    st.error("Unable to generate cyclist involvement chart")
+                fig = px.bar(
+                    involvement_df,
+                    x="Count",
+                    y="Category",
+                    orientation="h",
+                    title="Road User / Vehicle Involvement",
+                    labels={"Count": "Count", "Category": "Category"},
+                    color_discrete_sequence=[CHART_COLORS[1]],
+                    text="Count",
+                )
+
+                fig.update_traces(textposition="outside")
+                fig.update_layout(
+                    height=CHART_CONFIG["height"],
+                    font=dict(size=CHART_CONFIG["fonts"]["label_size"]),
+                    margin=dict(l=20, r=20, t=50, b=20),
+                )
+
+                st.plotly_chart(fig, use_container_width=True)
             else:
-                st.info("Cyclist involvement analysis not available")
+                st.info("Road user / vehicle involvement data not available")
+        except Exception as e:
+            logger.error(f"Error generating road user involvement chart: {str(e)}")
+            st.error("Unable to generate road user involvement chart")
 
 
 # --------------------------------------------------
@@ -236,7 +256,7 @@ def display_time_pattern_charts(data: pd.DataFrame) -> None:
                 hourly_counts,
                 x="Hour",
                 y="Collision_Count",
-                title="Collisions by Hour of Day",
+                title="When does collision risk peak during the day?",
                 labels={"Hour": "Hour", "Collision_Count": "Number of Collisions"},
                 color_discrete_sequence=[CHART_COLORS[1]]
             )
@@ -245,6 +265,7 @@ def display_time_pattern_charts(data: pd.DataFrame) -> None:
                 height=CHART_CONFIG["height"]
             )
             st.plotly_chart(fig, use_container_width=True)
+
         except Exception as e:
             logger.error(f"Error generating hourly chart: {str(e)}")
             st.error("Unable to generate hourly collision chart")
@@ -252,33 +273,77 @@ def display_time_pattern_charts(data: pd.DataFrame) -> None:
         st.info("Hourly collision analysis not available")
 
     date_col = _get_date_column(data)
+
     if date_col is not None:
         try:
             data_copy = data.copy()
             data_copy[date_col] = pd.to_datetime(data_copy[date_col], errors="coerce")
+
+            data_copy = data_copy.dropna(subset=[date_col])
+
+            data_copy["YEAR"] = data_copy[date_col].dt.year
             data_copy["MONTH"] = data_copy[date_col].dt.month
 
-            monthly_counts = (
-                data_copy.dropna(subset=["MONTH"])
-                .groupby("MONTH")
+            year_month_counts = (
+                data_copy
+                .groupby(["YEAR", "MONTH"])
                 .size()
                 .reset_index(name="Collision_Count")
             )
 
-            fig = px.line(
-                monthly_counts,
+            avg_monthly = (
+                year_month_counts
+                .groupby("MONTH")["Collision_Count"]
+                .mean()
+                .reset_index()
+            )
+
+            fig_avg = px.bar(
+                avg_monthly,
                 x="MONTH",
                 y="Collision_Count",
-                title="Monthly Collision Trend",
-                labels={"MONTH": "Month", "Collision_Count": "Number of Collisions"},
+                title="Which months show higher average collision risk?",
+                labels={
+                    "MONTH": "Month",
+                    "Collision_Count": "Average Collisions"
+                },
                 color_discrete_sequence=[CHART_COLORS[2]]
             )
-            fig.update_layout(height=CHART_CONFIG["height"])
-            st.plotly_chart(fig, use_container_width=True)
-        except Exception as e:
-            logger.error(f"Error generating monthly trend chart: {str(e)}")
-            st.error("Unable to generate monthly trend chart")
 
+            fig_avg.update_layout(height=CHART_CONFIG["height"])
+            st.plotly_chart(fig_avg, use_container_width=True)
+
+            data_copy["YEAR_MONTH"] = data_copy[date_col].dt.to_period("M").astype(str)
+
+            monthly_trend = (
+                data_copy
+                .groupby("YEAR_MONTH")
+                .size()
+                .reset_index(name="Collision_Count")
+            )
+
+            fig_trend = px.line(
+                monthly_trend,
+                x="YEAR_MONTH",
+                y="Collision_Count",
+                title="How have collisions evolved over time?",
+                labels={
+                    "YEAR_MONTH": "Year-Month",
+                    "Collision_Count": "Number of Collisions"
+                },
+                color_discrete_sequence=[CHART_COLORS[0]]
+            )
+
+            fig_trend.update_layout(height=CHART_CONFIG["height"])
+            st.plotly_chart(fig_trend, use_container_width=True)
+
+            st.info(
+                "📈 Average monthly patterns highlight seasonal risk, while the time series reveals how collision volumes evolve over time."
+            )
+
+        except Exception as e:
+            logger.error(f"Error generating monthly charts: {str(e)}")
+            st.error("Unable to generate monthly collision charts")
 
 # --------------------------------------------------
 # Location charts
@@ -287,6 +352,7 @@ def display_time_pattern_charts(data: pd.DataFrame) -> None:
 def display_location_charts(data: pd.DataFrame) -> None:
     """Display charts showing location-based collision patterns."""
     col1, col2 = st.columns(2)
+    primary_color = CHART_COLORS[3]
 
     with col1:
         if analyze_top_neighbourhoods_by_collision_count is not None:
@@ -294,6 +360,11 @@ def display_location_charts(data: pd.DataFrame) -> None:
                 neighbourhood_counts = analyze_top_neighbourhoods_by_collision_count(
                     data,
                     top_n=10
+                )
+
+                neighbourhood_counts = neighbourhood_counts.sort_values(
+                    by="Collision_Count",
+                    ascending=True
                 )
 
                 fig = px.bar(
@@ -306,10 +377,13 @@ def display_location_charts(data: pd.DataFrame) -> None:
                         "Collision_Count": "Collision Count",
                         "Neighbourhood": "Neighbourhood"
                     },
-                    color_discrete_sequence=[CHART_COLORS[3]]
+                    color_discrete_sequence=[primary_color]
                 )
+
                 fig.update_layout(height=CHART_CONFIG["height"])
+
                 st.plotly_chart(fig, use_container_width=True)
+
             except Exception as e:
                 logger.error(f"Error generating neighbourhood chart: {str(e)}")
                 st.error("Unable to generate top neighbourhoods chart")
@@ -318,29 +392,91 @@ def display_location_charts(data: pd.DataFrame) -> None:
 
     with col2:
         neighbourhood_col = _get_neighbourhood_column(data)
+
         if neighbourhood_col is not None:
             try:
-                neighbourhood_counts = (
+                cleaned_neighbourhoods = (
                     data[neighbourhood_col]
                     .dropna()
                     .astype(str)
                     .str.strip()
-                    .value_counts()
-                    .head(8)
                 )
 
-                fig = px.pie(
-                    values=neighbourhood_counts.values,
-                    names=neighbourhood_counts.index,
-                    title="Collision Share by Neighbourhood",
-                    color_discrete_sequence=CHART_COLORS[:len(neighbourhood_counts)]
+                cleaned_neighbourhoods = cleaned_neighbourhoods[cleaned_neighbourhoods != ""]
+
+                total_valid_neighbourhood_collisions = len(cleaned_neighbourhoods)
+
+                if total_valid_neighbourhood_collisions == 0:
+                    st.info("No valid neighbourhood records available for cumulative analysis")
+                    return
+
+                neighbourhood_counts = (
+                    cleaned_neighbourhoods
+                    .value_counts()
+                    .head(8)
+                    .reset_index()
                 )
+
+                neighbourhood_counts.columns = ["Neighbourhood", "Collision_Count"]
+
+                neighbourhood_counts = neighbourhood_counts.sort_values(
+                    by="Collision_Count",
+                    ascending=False
+                ).reset_index(drop=True)
+
+                neighbourhood_counts["Share_Pct"] = (
+                    neighbourhood_counts["Collision_Count"]
+                    / total_valid_neighbourhood_collisions
+                ) * 100
+
+                neighbourhood_counts["Cumulative_Share_Pct"] = (
+                    neighbourhood_counts["Share_Pct"].cumsum()
+                )
+
+                fig = px.line(
+                    neighbourhood_counts,
+                    x="Neighbourhood",
+                    y="Cumulative_Share_Pct",
+                    title="Cumulative Share of Total Collisions by Top Neighbourhoods (%)",
+                    markers=True,
+                    labels={
+                        "Neighbourhood": "Neighbourhood",
+                        "Cumulative_Share_Pct": "Cumulative Share (%)"
+                    }
+                )
+
+                fig.update_traces(
+                    line=dict(color=primary_color, width=3),
+                    marker=dict(color=primary_color, size=8),
+                    hovertemplate=(
+                        "<b>%{x}</b><br>"
+                        "Cumulative Share: %{y:.1f}%<br>"
+                        "<extra></extra>"
+                    )
+                )
+
+                fig.update_layout(
+                    height=CHART_CONFIG["height"],
+                    yaxis_tickformat=".1f",
+                    margin=dict(l=20, r=20, t=60, b=110),
+                    xaxis=dict(
+                        tickangle=-45,
+                        title="Neighbourhood"
+                    ),
+                    yaxis=dict(
+                        title="Cumulative Share (%)"
+                    )
+                )
+
                 st.plotly_chart(fig, use_container_width=True)
+
             except Exception as e:
-                logger.error(f"Error generating neighbourhood share chart: {str(e)}")
-                st.error("Unable to generate neighbourhood share chart")
+                logger.error(f"Error generating cumulative neighbourhood share chart: {str(e)}")
+                st.error("Unable to generate cumulative neighbourhood share chart")
         else:
             st.info("Neighbourhood data not available")
+    
+    
 
 
 # --------------------------------------------------
