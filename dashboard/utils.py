@@ -49,37 +49,113 @@ def _get_neighbourhood_column(df: pd.DataFrame) -> Optional[str]:
             return col
     return None
 
-def validate_dataframe(df: pd.DataFrame, required_columns: Optional[List[str]] = None) -> Tuple[bool, str]:
+
+def _resolve_validation_columns(validation_level: str) -> List[str]:
     """
-    Validate a DataFrame for required structure and quality.
+    Resolve the required columns for a given validation level.
 
-    Args:
-        df: DataFrame to validate
-        required_columns: List of required column names
+    Parameters
+    ----------
+    validation_level : str
+        One of:
+        - "raw"
+        - "prepared"
+        - "dashboard"
 
-    Returns:
-        Tuple of (is_valid, error_message)
+    Returns
+    -------
+    list[str]
+        Required columns for that validation level.
     """
-    if df is None or df.empty:
-        return False, "DataFrame is None or empty"
+    from .config import DATA_CONFIG
 
+    validation_map = {
+        "raw": DATA_CONFIG.get("raw_required_columns", []),
+        "prepared": DATA_CONFIG.get("prepared_columns", []),
+        "dashboard": DATA_CONFIG.get("dashboard_alias_columns", []),
+    }
+
+    if validation_level not in validation_map:
+        raise ValueError(
+            f"Invalid validation_level '{validation_level}'. "
+            "Expected one of: raw, prepared, dashboard."
+        )
+
+    return validation_map[validation_level]
+
+
+def validate_dataframe(
+    df: pd.DataFrame,
+    required_columns: Optional[List[str]] = None,
+    validation_level: str = "prepared",
+    check_completeness: bool = True,
+    check_min_sample: bool = True
+) -> Tuple[bool, str]:
+    """
+    Validate a DataFrame for structure and basic quality.
+
+    This validator supports multiple stages of the dashboard pipeline:
+    - raw: original dataset columns before cleaning
+    - prepared: cleaned/backend-ready dataframe
+    - dashboard: dataframe with dashboard alias columns
+
+    Parameters
+    ----------
+    df : pd.DataFrame
+        DataFrame to validate.
+    required_columns : list[str], optional
+        Explicit required columns. If provided, overrides validation_level.
+    validation_level : str, default="prepared"
+        Validation stage to use when required_columns is not provided.
+        One of: "raw", "prepared", "dashboard".
+    check_completeness : bool, default=True
+        Whether to apply completeness threshold validation.
+    check_min_sample : bool, default=True
+        Whether to enforce the minimum row count threshold.
+
+    Returns
+    -------
+    tuple[bool, str]
+        (is_valid, message)
+    """
+    if df is None:
+        return False, "DataFrame is None"
+
+    if df.empty:
+        return False, "DataFrame is empty"
+
+    # --------------------------------------------------
+    # Resolve required columns
+    # --------------------------------------------------
     if required_columns is None:
-        from .config import DATA_CONFIG
-        required_columns = DATA_CONFIG["required_columns"]
+        required_columns = _resolve_validation_columns(validation_level)
 
     missing_columns = [col for col in required_columns if col not in df.columns]
     if missing_columns:
-        return False, f"Missing required columns: {missing_columns}"
+        return False, f"Missing required columns for '{validation_level}' validation: {missing_columns}"
 
-    # Check data completeness
-    completeness = 1 - (df.isnull().sum().sum() / (len(df) * len(df.columns)))
-    if completeness < DATA_COMPLETENESS_THRESHOLD:
-        return False, f"Data completeness too low: {completeness:.1%} (required: {DATA_COMPLETENESS_THRESHOLD:.1%})"
+    # --------------------------------------------------
+    # Optional completeness check
+    # --------------------------------------------------
+    if check_completeness:
+        total_cells = len(df) * len(df.columns)
+        if total_cells > 0:
+            completeness = 1 - (df.isnull().sum().sum() / total_cells)
 
-    if len(df) < MIN_SAMPLE_SIZE:
+            if completeness < DATA_COMPLETENESS_THRESHOLD:
+                return (
+                    False,
+                    f"Data completeness too low: {completeness:.1%} "
+                    f"(required: {DATA_COMPLETENESS_THRESHOLD:.1%})"
+                )
+
+    # --------------------------------------------------
+    # Optional minimum sample size check
+    # --------------------------------------------------
+    if check_min_sample and len(df) < MIN_SAMPLE_SIZE:
         return False, f"Dataset too small: {len(df)} rows (minimum: {MIN_SAMPLE_SIZE})"
 
-    return True, "DataFrame validation passed"
+    return True, f"DataFrame validation passed for '{validation_level}' data"
 
 
 def safe_dataframe_operation(func):
