@@ -58,9 +58,9 @@ def _ensure_dashboard_columns(df: pd.DataFrame) -> pd.DataFrame:
     # --------------------------------------------------
     # Hour alias
     # --------------------------------------------------
-    if "OCC_HOUR" in df.columns and "Hour" not in df.columns:
-        df["Hour"] = df["OCC_HOUR"]
-
+    if "OCC_HOUR_STD" in df.columns and "Hour" not in df.columns:
+        df["Hour"] = df["OCC_HOUR_STD"]
+    
     # --------------------------------------------------
     # Coordinate aliases
     # --------------------------------------------------

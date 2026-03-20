@@ -53,6 +53,13 @@ from dashboard.utils import (
 )
 from dashboard.constants import SESSION_KEYS
 
+# Backend analysis functions for overview storytelling
+from src.collision_analysis import (
+    analyze_collisions_by_hour,
+    analyze_top_neighbourhoods_by_collision_count,
+)
+from src.severity_analysis import severity_distribution
+
 # Set up logging
 logger = setup_logging()
 
@@ -138,10 +145,13 @@ def format_summary_for_display(summary: dict) -> dict:
             cleaned[key] = str(value)
     return cleaned
 
+
 def build_key_findings(data) -> List[str]:
     """
     Generate concise overview findings from the currently filtered dataset.
-    These findings are intended for storytelling in the Overview section.
+
+    These findings are intended for storytelling in the Overview section and
+    should rely on the reusable backend analysis layer whenever possible.
     """
     findings = []
 
@@ -155,7 +165,7 @@ def build_key_findings(data) -> List[str]:
         f"🚗 The current selection contains **{total_collisions:,} collision records**, indicating a substantial volume of traffic incidents."
     )
 
-    # 2) Neighbourhood spread
+    # 2) Geographic spread + most affected neighbourhood
     neighbourhood_col = None
     for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "neighbourhood"]:
         if col in data.columns:
@@ -163,61 +173,53 @@ def build_key_findings(data) -> List[str]:
             break
 
     if neighbourhood_col:
-        neighbourhood_count = data[neighbourhood_col].dropna().nunique()
+        neighbourhood_count = int(data[neighbourhood_col].dropna().nunique())
         findings.append(
             f"📍 Collisions are distributed across **{neighbourhood_count:,} neighbourhoods**, showing that traffic risk is geographically widespread."
         )
 
-    # 3) Peak hour
-    hour_col = None
-    for col in ["OCC_HOUR", "occ_hour", "Hour"]:
-        if col in data.columns:
-            hour_col = col
-            break
-
-    if hour_col and data[hour_col].dropna().shape[0] > 0:
-        peak_hour = data[hour_col].dropna().mode()
-        if not peak_hour.empty:
-            findings.append(
-                f"⏰ The most common collision hour is **{int(peak_hour.iloc[0])}:00**, suggesting a concentration around recurring traffic patterns."
-            )
-
-    # 4) Injury / fatality proxy
-    injury_col = None
-    fatal_col = None
-
-    for col in ["INJURY", "Injury", "injury"]:
-        if col in data.columns:
-            injury_col = col
-            break
-
-    for col in ["FATAL_NO", "fatal_no", "Fatalities"]:
-        if col in data.columns:
-            fatal_col = col
-            break
-
-    if injury_col:
-        injury_series = data[injury_col].astype(str).str.upper()
-        injury_related = injury_series[
-            ~injury_series.isin(["NONE", "NO INJURY", "NAN", "UNKNOWN", ""])
-        ]
-        if len(injury_related) > 0:
-            injury_pct = (len(injury_related) / total_collisions) * 100
-            findings.append(
-                f"⚠️ Approximately **{injury_pct:.1f}%** of the selected records appear to involve some level of injury outcome."
-            )
-    elif fatal_col:
-        fatal_numeric = st.session_state.get("_tmp_fatal_series")
         try:
-            fatal_numeric = data[fatal_col].fillna(0).astype(float)
-            fatal_count = (fatal_numeric > 0).sum()
-            if fatal_count > 0:
-                fatal_pct = (fatal_count / total_collisions) * 100
+            top_neighbourhood_df = analyze_top_neighbourhoods_by_collision_count(data, top_n=1)
+            if not top_neighbourhood_df.empty:
+                top_area = str(top_neighbourhood_df.iloc[0]["Neighbourhood"])
+                top_count = int(top_neighbourhood_df.iloc[0]["Collision_Count"])
                 findings.append(
-                    f"🛑 About **{fatal_pct:.2f}%** of selected collisions include at least one fatality."
+                    f"🗺️ **{top_area}** currently records the highest collision count in the filtered dataset, with **{top_count:,} incidents**."
                 )
         except Exception:
             pass
+
+    # 3) Peak hour from backend hourly analysis
+    try:
+        hourly_df = analyze_collisions_by_hour(data)
+        if not hourly_df.empty:
+            top_hour_row = hourly_df.sort_values(
+                by=["Collision_Count", "Hour"],
+                ascending=[False, True]
+            ).iloc[0]
+
+            peak_hour = int(top_hour_row["Hour"])
+            peak_count = int(top_hour_row["Collision_Count"])
+
+            findings.append(
+                f"⏰ Collision activity peaks at **{peak_hour:02d}:00**, with **{peak_count:,} collisions** in that hour bucket."
+            )
+    except Exception:
+        pass
+
+    # 4) Severity summary from backend severity analysis
+    try:
+        severity_df = severity_distribution(data)
+        if not severity_df.empty:
+            top_severity = severity_df.sort_values("count", ascending=False).iloc[0]
+            severity_name = str(top_severity["severity"]).title()
+            severity_pct = float(top_severity["percentage"]) * 100
+
+            findings.append(
+                f"⚠️ **{severity_name}** is the dominant severity outcome, representing **{severity_pct:.1f}%** of severity-coded records."
+            )
+    except Exception:
+        pass
 
     return findings[:4]
 
@@ -237,6 +239,7 @@ def render_key_findings(findings: List[str]) -> None:
     for finding in findings:
         st.markdown(f"- {finding}")
 
+
 def main():
     """Main dashboard function with organized layout and error handling."""
     try:
@@ -246,8 +249,7 @@ def main():
         st.markdown(
             """
             Welcome to the Toronto Traffic Collision Analytics Dashboard.  
-            Explore collision patterns, severity trends, vulnerable road user involvement,
-            and neighbourhood-level safety insights across Toronto.
+            Explore collision patterns, severity trends, and neighbourhood-level safety insights across Toronto.
             """
         )
 
@@ -332,7 +334,6 @@ def main():
                 - **Time Pattern Analysis**: Identify peak collision periods  
                 - **Location Insights**: Discover high-risk neighbourhoods  
                 - **Severity Analysis**: Understand collision outcomes and trends  
-                - **Vulnerable Road Users**: Explore pedestrian and cyclist involvement  
                 - **Data Quality Metrics**: Review completeness and integrity  
                 - **Export Tools**: Download filtered views in multiple formats  
                 """
@@ -351,7 +352,6 @@ def main():
             "time_patterns": "Time Patterns",
             "location_analysis": "Location Analysis",
             "severity_analysis": "Severity Analysis",
-            "vulnerable_users": "Vulnerable Users",
         }
 
         analysis_type = analysis_type_map.get(analysis_key, sidebar_analysis_type)
@@ -397,7 +397,6 @@ def main():
         st.header(story["charts_title"])
         st.caption(story["charts_description"])
         display_collision_charts(data, analysis_type)
-        
 
         chart_insight = get_chart_insight_by_analysis(analysis_key, data)
         render_chart_insight(chart_insight, insight_type="info")

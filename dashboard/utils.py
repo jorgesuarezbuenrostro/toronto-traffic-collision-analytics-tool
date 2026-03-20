@@ -10,6 +10,10 @@ import logging
 from typing import Dict, List, Any, Optional, Tuple, Union
 from pathlib import Path
 import streamlit as st
+from src.severity_analysis import severity_distribution
+from src.collision_analysis import (analyze_collisions_by_hour,
+        analyze_top_neighbourhoods_by_collision_count,
+        )
 
 from .constants import (
     DataColumn, SeverityLevel, SESSION_KEYS,
@@ -30,6 +34,20 @@ def setup_logging() -> logging.Logger:
     logger = logging.getLogger("dashboard")
     return logger
 
+def _get_date_column(df: pd.DataFrame) -> Optional[str]:
+    """Return the first available date column used by the dashboard."""
+    for col in ["Date", "OCC_DATE", "DATE"]:
+        if col in df.columns:
+            return col
+    return None
+
+
+def _get_neighbourhood_column(df: pd.DataFrame) -> Optional[str]:
+    """Return the first available neighbourhood column used by the dashboard."""
+    for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "NEIGHBOURHOOD"]:
+        if col in df.columns:
+            return col
+    return None
 
 def validate_dataframe(df: pd.DataFrame, required_columns: Optional[List[str]] = None) -> Tuple[bool, str]:
     """
@@ -313,7 +331,11 @@ def export_dataframe(df: pd.DataFrame, format: str = "csv", filename: str = None
 
 def get_analysis_summary(analysis_type: str, data: pd.DataFrame) -> Dict[str, Any]:
     """
-    Generate a summary for a specific analysis type.
+    Generate a lightweight summary for a specific dashboard analysis view.
+
+    This function is intended for dashboard storytelling and summary text.
+    It should reuse backend analysis functions where possible rather than
+    recomputing analytical logic inside the dashboard layer.
 
     Args:
         analysis_type: Type of analysis
@@ -331,49 +353,127 @@ def get_analysis_summary(analysis_type: str, data: pd.DataFrame) -> Dict[str, An
         "timestamp": pd.Timestamp.now()
     }
 
+    date_col = _get_date_column(data)
+    neighbourhood_col = _get_neighbourhood_column(data)
+
     if analysis_type == "overview":
+        date_range = None
+        if date_col is not None:
+            date_series = pd.to_datetime(data[date_col], errors="coerce").dropna()
+            if not date_series.empty:
+                date_range = f"{date_series.min().date()} to {date_series.max().date()}"
+
+        unique_neighbourhoods = (
+            int(data[neighbourhood_col].dropna().nunique())
+            if neighbourhood_col is not None else None
+        )
+
         summary.update({
-            "unique_collision_types": data[DataColumn.COLLISION_TYPE.value].nunique() if DataColumn.COLLISION_TYPE.value in data.columns else None,
-            "unique_vehicle_types": data[DataColumn.VEHICLE_1_TYPE.value].nunique() if DataColumn.VEHICLE_1_TYPE.value in data.columns else None,
-            "total_injuries": data[DataColumn.INJURY_COLLISIONS.value].sum() if DataColumn.INJURY_COLLISIONS.value in data.columns else None,
-            "total_fatalities": data[DataColumn.FATAL_COLLISIONS.value].sum() if DataColumn.FATAL_COLLISIONS.value in data.columns else None
+            "date_range": date_range,
+            "unique_neighbourhoods": unique_neighbourhoods,
+            "unique_collision_types": (
+                int(data["IMPACTYPE"].dropna().nunique())
+                if "IMPACTYPE" in data.columns else None
+            ),
+            "unique_vehicle_types": (
+                int(data["VEHTYPE"].dropna().nunique())
+                if "VEHTYPE" in data.columns else None
+            )
         })
 
     elif analysis_type == "time_patterns":
-        peak_hour = None
-        if DataColumn.HOUR.value in data.columns and not data[DataColumn.HOUR.value].empty:
-            peak_hour = data[DataColumn.HOUR.value].mode().iloc[0]
+        try:
+            hourly_df = analyze_collisions_by_hour(data)
 
-        summary.update({
-            "peak_hour": peak_hour,
-            "most_common_time_period": get_time_period(peak_hour if peak_hour is not None else 12)
-        })
+            if not hourly_df.empty:
+                top_row = hourly_df.sort_values(
+                    by=["Collision_Count", "Hour"],
+                    ascending=[False, True]
+                ).iloc[0]
+
+                peak_hour = int(top_row["Hour"])
+                peak_count = int(top_row["Collision_Count"])
+
+                summary.update({
+                    "peak_hour": peak_hour,
+                    "peak_hour_count": peak_count,
+                    "most_common_time_period": get_time_period(peak_hour)
+                })
+        except Exception:
+            summary.update({
+                "peak_hour": None,
+                "peak_hour_count": None,
+                "most_common_time_period": None
+            })
 
     elif analysis_type == "location_analysis":
-        summary.update({
-            "unique_neighbourhoods": data[DataColumn.NEIGHBOURHOOD.value].nunique() if DataColumn.NEIGHBOURHOOD.value in data.columns else None,
-            "unique_districts": data[DataColumn.DISTRICT.value].nunique() if DataColumn.DISTRICT.value in data.columns else None,
-            "top_neighbourhood": (data[DataColumn.NEIGHBOURHOOD.value].mode().iloc[0]
-                                   if DataColumn.NEIGHBOURHOOD.value in data.columns and not data[DataColumn.NEIGHBOURHOOD.value].empty
-                                   else None)
-        })
+        unique_neighbourhoods = (
+            int(data[neighbourhood_col].dropna().nunique())
+            if neighbourhood_col is not None else None
+        )
+
+        try:
+            top_df = analyze_top_neighbourhoods_by_collision_count(data, top_n=1)
+
+            top_neighbourhood = None
+            top_neighbourhood_count = None
+
+            if not top_df.empty:
+                top_neighbourhood = str(top_df.iloc[0]["Neighbourhood"])
+                top_neighbourhood_count = int(top_df.iloc[0]["Collision_Count"])
+
+            summary.update({
+                "unique_neighbourhoods": unique_neighbourhoods,
+                "top_neighbourhood": top_neighbourhood,
+                "top_neighbourhood_count": top_neighbourhood_count
+            })
+        except Exception:
+            summary.update({
+                "unique_neighbourhoods": unique_neighbourhoods,
+                "top_neighbourhood": None,
+                "top_neighbourhood_count": None
+            })
 
     elif analysis_type == "severity_analysis":
-        total_collisions = len(data)
-        injury_sum = data[DataColumn.INJURY_COLLISIONS.value].sum() if DataColumn.INJURY_COLLISIONS.value in data.columns else 0
-        fatal_sum = data[DataColumn.FATAL_COLLISIONS.value].sum() if DataColumn.FATAL_COLLISIONS.value in data.columns else 0
+        try:
+            severity_df = severity_distribution(data)
 
-        injury_rate = injury_sum / total_collisions if total_collisions > 0 else 0
-        fatality_rate = fatal_sum / total_collisions if total_collisions > 0 else 0
+            dominant_severity = None
+            dominant_severity_share = None
+            injury_share = 0.0
+            fatal_share = 0.0
 
-        summary.update({
-            "injury_rate": injury_rate,
-            "fatality_rate": fatality_rate,
-            "severity_distribution": {
-                SeverityLevel.NON_INJURY.value: total_collisions - injury_sum - fatal_sum,
-                SeverityLevel.INJURY.value: injury_sum,
-                SeverityLevel.FATAL.value: fatal_sum
-            }
-        })
+            if not severity_df.empty:
+                ranked = severity_df.sort_values("count", ascending=False).reset_index(drop=True)
+                dominant_severity = str(ranked.iloc[0]["severity"])
+                dominant_severity_share = float(ranked.iloc[0]["percentage"])
+
+                injury_row = severity_df[severity_df["severity"] == "INJURY"]
+                fatal_row = severity_df[severity_df["severity"] == "FATAL"]
+
+                if not injury_row.empty:
+                    injury_share = float(injury_row["percentage"].iloc[0])
+
+                if not fatal_row.empty:
+                    fatal_share = float(fatal_row["percentage"].iloc[0])
+
+            summary.update({
+                "dominant_severity": dominant_severity,
+                "dominant_severity_share": dominant_severity_share,
+                "injury_rate": injury_share,
+                "fatality_rate": fatal_share,
+                "severity_distribution": (
+                    severity_df.set_index("severity")["count"].to_dict()
+                    if not severity_df.empty else {}
+                )
+            })
+        except Exception:
+            summary.update({
+                "dominant_severity": None,
+                "dominant_severity_share": None,
+                "injury_rate": None,
+                "fatality_rate": None,
+                "severity_distribution": {}
+            })
 
     return summary
