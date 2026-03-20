@@ -1,299 +1,356 @@
-"""
-Metrics component for the dashboard.
-
-Displays key performance indicators and summary statistics.
-"""
-
-import streamlit as st
 import pandas as pd
-from typing import List, Dict, Any, Optional
-from ..utils import format_number, format_percentage
-from .data_loader import get_data_summary
-from ..config import METRIC_CONFIG
-from ..constants import DataColumn, SeverityLevel
-from ..layouts import render_metric_grid
+import streamlit as st
+
+from dashboard.components.data_loader import get_data_summary
+from dashboard.layouts import render_metric_grid
+from dashboard.utils import format_number, format_percentage, calculate_data_quality_metrics
+
+from src.severity_analysis import severity_distribution
+from src.collision_analysis import (
+    analyze_collisions_by_hour,
+    analyze_top_neighbourhoods_by_collision_count,
+)
+
+
+def _safe_divide(numerator: float, denominator: float) -> float:
+    """
+    Safely divide two values.
+
+    Parameters
+    ----------
+    numerator : float
+        Numerator value.
+    denominator : float
+        Denominator value.
+
+    Returns
+    -------
+    float
+        Division result, or 0.0 when denominator is zero.
+    """
+    if denominator == 0:
+        return 0.0
+    return numerator / denominator
 
 
 def display_key_metrics(data: pd.DataFrame) -> None:
     """
-    Display key metrics in a grid layout.
+    Display high-level dashboard metrics.
 
-    Args:
-        data: Collision data DataFrame
+    Uses lightweight dataset summary information together with reusable
+    backend analysis functions for peak hour, severity share, and top location.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Prepared dashboard dataframe.
     """
     if data is None or data.empty:
-        st.warning("No data available to display metrics")
+        st.warning("No data available for key metrics.")
         return
 
     summary = get_data_summary(data)
+    total_collisions = summary["total_collisions"]
 
-    # Create metrics list
-    metrics = []
+    # --------------------------------------------------
+    # Peak hour from backend analysis
+    # --------------------------------------------------
+    peak_hour_label = "N/A"
+    peak_hour_count = 0
 
-    # Total collisions
-    metrics.append({
-        'label': "Total Recorded Collisions",
-        'value': format_number(summary.get('total_collisions', 0)),
-        'help': "Total collision records in the current filtered selection",
-        'color': METRIC_CONFIG["card_colors"]["total_collisions"]
-    })
+    try:
+        hourly_df = analyze_collisions_by_hour(data)
 
-    # Injury collisions
-    metrics.append({
-        'label': "Injury-Related Collisions",
-        'value': format_number(summary.get('injury_collisions', 0)),
-        'help': "Collision records involving reported injuries",
-        'color': METRIC_CONFIG["card_colors"]["injury_collisions"]
-    })
+        if not hourly_df.empty:
+            top_hour_row = hourly_df.sort_values(
+                by=["Collision_Count", "Hour"],
+                ascending=[False, True]
+            ).iloc[0]
 
-    # Fatal collisions
-    metrics.append({
-        'label': "Fatal Collisions Records",
-        'value': format_number(summary.get('fatal_collisions', 0)),
-        'help': "Collision records involving at least one fatal outcome",
-        'color': METRIC_CONFIG["card_colors"]["fatal_collisions"]
-    })
+            peak_hour_label = f"{int(top_hour_row['Hour']):02d}:00"
+            peak_hour_count = int(top_hour_row["Collision_Count"])
+    except Exception:
+        pass
 
-    # Unique neighbourhoods
-    metrics.append({
-        'label': "Neighbourhoods Affected",
-        'value': format_number(summary.get('unique_neighbourhoods', 0)),
-        'help': "Neighbourhoods represented in the current filtered dataset",
-        'color': METRIC_CONFIG["card_colors"]["total_collisions"]
-    })
+    # --------------------------------------------------
+    # Severity shares from backend analysis
+    # --------------------------------------------------
+    injury_share = 0.0
+    fatal_share = 0.0
 
-    # Peak hour
-    peak_hour = summary.get('most_common_hour')
-    metrics.append({
-        'label': "Peak Collision Hour",
-        'value': f"{peak_hour}:00" if peak_hour is not None else "N/A",
-        'help': "Hour with the highest recorded collision volume",
-        'color': METRIC_CONFIG["card_colors"]["peak_hour"]
-    })
+    try:
+        severity_df = severity_distribution(data)
 
-    # Daily average
-    daily_avg = summary.get('daily_average', 0)
-    metrics.append({
-        'label': "Average Daily Collisions",
-        'value': format_number(daily_avg, 1),
-        'help': "Average number of collisions per day in the current selection",
-        'color': METRIC_CONFIG["card_colors"]["daily_average"]
-    })
+        if not severity_df.empty:
+            injury_row = severity_df[severity_df["severity"] == "INJURY"]
+            fatal_row = severity_df[severity_df["severity"] == "FATAL"]
 
-    # Injury rate
-    injury_rate = summary.get('injury_rate', 0)
-    metrics.append({
-        'label': "Injury Collision Rate",
-        'value': format_percentage(injury_rate),
-        'help': "Share of collision records involving reported injuries",
-        'color': METRIC_CONFIG["card_colors"]["injury_rate"]
-    })
+            if not injury_row.empty:
+                injury_share = float(injury_row["percentage"].iloc[0])
 
-    # Fatality rate
-    fatality_rate = summary.get('fatality_rate', 0)
-    metrics.append({
-        'label': "Fatal Collision Rate",
-        'value': format_percentage(fatality_rate, 2),
-        'help': "Share of collision records involving at least one fatality",
-        'color': METRIC_CONFIG["card_colors"]["fatality_rate"]
-    })
+            if not fatal_row.empty:
+                fatal_share = float(fatal_row["percentage"].iloc[0])
+    except Exception:
+        pass
 
-    # Render metrics grid
-    render_metric_grid(metrics, columns=4)
+    # --------------------------------------------------
+    # Top neighbourhood from backend analysis
+    # --------------------------------------------------
+    top_neighbourhood = "N/A"
+    top_neighbourhood_count = 0
+
+    try:
+        neighbourhood_df = analyze_top_neighbourhoods_by_collision_count(
+            data,
+            top_n=1
+        )
+
+        if not neighbourhood_df.empty:
+            top_row = neighbourhood_df.iloc[0]
+            top_neighbourhood = str(top_row["Neighbourhood"])
+            top_neighbourhood_count = int(top_row["Collision_Count"])
+    except Exception:
+        pass
+
+    metrics = [
+        {
+            "label": "Total Collisions",
+            "value": format_number(total_collisions),
+            "delta": summary["date_range"],
+        },
+        {
+            "label": "Peak Hour",
+            "value": peak_hour_label,
+            "delta": f"{format_number(peak_hour_count)} collisions",
+        },
+        {
+            "label": "Injury Share",
+            "value": format_percentage(injury_share),
+            "delta": "Share of all collisions",
+        },
+        {
+            "label": "Fatal Share",
+            "value": format_percentage(fatal_share),
+            "delta": "Share of all collisions",
+        },
+        {
+            "label": "Top Neighbourhood",
+            "value": top_neighbourhood,
+            "delta": f"{format_number(top_neighbourhood_count)} collisions",
+        },
+        {
+            "label": "Years Covered",
+            "value": format_number(summary["years_covered"]),
+            "delta": "Distinct years in filtered data",
+        },
+    ]
+
+    render_metric_grid(metrics, columns=3)
 
 
 def display_data_quality_metrics(data: pd.DataFrame) -> None:
     """
-    Display data quality metrics.
+    Display dashboard-oriented data quality metrics.
 
-    Args:
-        data: Collision data DataFrame
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Prepared dashboard dataframe.
     """
     if data is None or data.empty:
+        st.warning("No data available for data quality metrics.")
         return
-
-    from ..utils import calculate_data_quality_metrics
 
     quality = calculate_data_quality_metrics(data)
 
-    st.subheader("Data Quality Checks")
-
-    # Quality metrics grid
-    quality_metrics = [
+    metrics = [
         {
-            'label': "Total Records Reviewed",
-            'value': format_number(quality.get('total_rows', 0)),
-            'help': "Number of collision records included in the current selection"
+            "label": "Completeness",
+            "value": format_percentage(quality.get("completeness_ratio", 0.0)),
+            "delta": "Across displayed columns",
         },
         {
-            'label': "Missing Data Points",
-            'value': format_number(quality.get('missing_cells', 0)),
-            'help': "Total missing values detected in the current dataset"
+            "label": "Valid Coordinates",
+            "value": format_number(quality.get("valid_coordinate_count", 0)),
+            "delta": format_percentage(quality.get("valid_coordinate_ratio", 0.0)),
         },
         {
-            'label': "Completeness Score",
-            'value': format_percentage(quality.get('completeness_score', 0)),
-            'help': "Estimated share of non-missing values across the dataset"
+            "label": "Missing Values",
+            "value": format_number(quality.get("missing_value_count", 0)),
+            "delta": "Across filtered dataset",
         },
-        {
-            'label': "Duplicate Entries",
-            'value': format_number(quality.get('duplicate_rows', 0)),
-            'help': "Potential duplicate collision records identified in the dataset"
-        }
     ]
 
-    render_metric_grid(quality_metrics, columns=4)
-
-    # Show missing data by column if any
-    if quality.get('missing_cells', 0) > 0:
-        st.subheader("Columns with Missing Data")
-        column_completeness = quality.get('column_completeness', {})
-
-        missing_data = []
-        for col, completeness in column_completeness.items():
-            if completeness < 1.0:
-                missing_count = int((1 - completeness) * len(data))
-                missing_data.append({
-                    'Column': col,
-                    'Missing Count': missing_count,
-                    'Missing %': format_percentage(1 - completeness)
-                })
-
-        if missing_data:
-            missing_df = pd.DataFrame(missing_data)
-            st.dataframe(missing_df, use_container_width=True)
+    render_metric_grid(metrics, columns=3)
 
 
 def display_severity_metrics(data: pd.DataFrame) -> None:
     """
-    Display severity-specific metrics.
+    Display severity-related metrics using the backend severity analysis.
 
-    Args:
-        data: Collision data DataFrame
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Prepared dashboard dataframe.
     """
     if data is None or data.empty:
+        st.warning("No data available for severity metrics.")
         return
 
-    st.subheader("Severity Impact Metrics")
+    try:
+        severity_df = severity_distribution(data)
+    except Exception as exc:
+        st.error(f"Unable to compute severity metrics: {exc}")
+        return
 
-    # Calculate severity counts
-    non_injury = len(data) - data[DataColumn.INJURY_COLLISIONS.value].sum() - data[DataColumn.FATAL_COLLISIONS.value].sum()
-    injury = data[DataColumn.INJURY_COLLISIONS.value].sum()
-    fatal = data[DataColumn.FATAL_COLLISIONS.value].sum()
+    total_count = int(severity_df["count"].sum()) if not severity_df.empty else 0
 
-    severity_metrics = [
-        {
-            'label': SeverityLevel.NON_INJURY.value,
-            'value': format_number(non_injury),
-            'help': "Collision records with no reported injuries or fatalities"
-        },
-        {
-            'label': SeverityLevel.INJURY.value,
-            'value': format_number(injury),
-            'help': "Collision records involving reported injuries"
-        },
-        {
-            'label': SeverityLevel.FATAL.value,
-            'value': format_number(fatal),
-            'help': "Collision records involving at least one fatal outcome"
+    def _extract_metric(severity_name: str) -> dict:
+        row = severity_df[severity_df["severity"] == severity_name]
+        if row.empty:
+            return {"count": 0, "percentage": 0.0}
+        return {
+            "count": int(row["count"].iloc[0]),
+            "percentage": float(row["percentage"].iloc[0]),
         }
+
+    property_metric = _extract_metric("PROPERTY")
+    injury_metric = _extract_metric("INJURY")
+    fatal_metric = _extract_metric("FATAL")
+
+    metrics = [
+        {
+            "label": "Property Damage",
+            "value": format_number(property_metric["count"]),
+            "delta": format_percentage(property_metric["percentage"]),
+        },
+        {
+            "label": "Injury Collisions",
+            "value": format_number(injury_metric["count"]),
+            "delta": format_percentage(injury_metric["percentage"]),
+        },
+        {
+            "label": "Fatal Collisions",
+            "value": format_number(fatal_metric["count"]),
+            "delta": format_percentage(fatal_metric["percentage"]),
+        },
+        {
+            "label": "Severity Records",
+            "value": format_number(total_count),
+            "delta": "Rows classified by severity",
+        },
     ]
 
-    render_metric_grid(severity_metrics, columns=3)
+    render_metric_grid(metrics, columns=4)
 
 
 def display_time_metrics(data: pd.DataFrame) -> None:
     """
-    Display time-based metrics.
+    Display time-pattern metrics using backend hourly analysis.
 
-    Args:
-        data: Collision data DataFrame
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Prepared dashboard dataframe.
     """
     if data is None or data.empty:
+        st.warning("No data available for time metrics.")
         return
 
-    st.subheader("Time-Based Risk Indicators")
+    try:
+        hourly_df = analyze_collisions_by_hour(data)
+    except Exception as exc:
+        st.error(f"Unable to compute time metrics: {exc}")
+        return
 
-    # Peak hour analysis
-    if DataColumn.HOUR.value in data.columns:
-        peak_hour = data[DataColumn.HOUR.value].mode().iloc[0] if not data[DataColumn.HOUR.value].empty else None
-        peak_hour_count = data[DataColumn.HOUR.value].value_counts().max() if not data[DataColumn.HOUR.value].empty else 0
+    if hourly_df.empty:
+        st.info("No hourly collision data available.")
+        return
 
-        time_metrics = [
-            {
-                'label': "Peak Hour",
-                'value': f"{peak_hour}:00" if peak_hour is not None else "N/A",
-                'help': "Hour with most collisions"
-            },
-            {
-                'label': "Collisions at Peak Hour",
-                'value': format_number(peak_hour_count),
-                'help': "Number of collision records occurring during the peak hour"
-            }
-        ]
+    top_hour_row = hourly_df.sort_values(
+        by=["Collision_Count", "Hour"],
+        ascending=[False, True]
+    ).iloc[0]
 
-        # Time period analysis
-        from ..utils import get_time_period
-        if peak_hour is not None:
-            time_period = get_time_period(peak_hour)
-            time_metrics.append({
-                'label': "Peak Time Window",
-                'value': time_period,
-                'help': "Broader time period associated with the highest collision activity"
-            })
+    peak_hour = int(top_hour_row["Hour"])
+    peak_count = int(top_hour_row["Collision_Count"])
 
-        render_metric_grid(time_metrics, columns=3)
+    average_per_hour = float(hourly_df["Collision_Count"].mean())
+    active_hours = int((hourly_df["Collision_Count"] > 0).sum())
+
+    metrics = [
+        {
+            "label": "Peak Hour",
+            "value": f"{peak_hour:02d}:00",
+            "delta": f"{format_number(peak_count)} collisions",
+        },
+        {
+            "label": "Average per Hour",
+            "value": f"{average_per_hour:.1f}",
+            "delta": "Across 24 hours",
+        },
+        {
+            "label": "Active Hours",
+            "value": format_number(active_hours),
+            "delta": "Hours with at least 1 collision",
+        },
+    ]
+
+    render_metric_grid(metrics, columns=3)
 
 
 def display_location_metrics(data: pd.DataFrame) -> None:
     """
-    Display location-based metrics.
+    Display location-related metrics using backend neighbourhood analysis.
 
-    Args:
-        data: Collision data DataFrame
+    Parameters
+    ----------
+    data : pd.DataFrame
+        Prepared dashboard dataframe.
     """
     if data is None or data.empty:
+        st.warning("No data available for location metrics.")
         return
 
-    st.subheader("Location-Based Metrics")
+    summary = get_data_summary(data)
 
-    location_metrics = []
+    try:
+        neighbourhood_df = analyze_top_neighbourhoods_by_collision_count(
+            data,
+            top_n=5
+        )
+    except Exception as exc:
+        st.error(f"Unable to compute location metrics: {exc}")
+        return
 
-    # Neighbourhood metrics
-    if DataColumn.NEIGHBOURHOOD.value in data.columns:
-        unique_neighbourhoods = data[DataColumn.NEIGHBOURHOOD.value].nunique()
-        top_neighbourhood = data[DataColumn.NEIGHBOURHOOD.value].mode().iloc[0] if not data[DataColumn.NEIGHBOURHOOD.value].empty else "N/A"
+    top_neighbourhood = "N/A"
+    top_neighbourhood_count = 0
 
-        location_metrics.extend([
-            {
-                'label': "Neighbourhoods Affected",
-                'value': format_number(unique_neighbourhoods),
-                'help': "Number of neighbourhoods with collisions"
-            },
-            {
-                'label': "Top Neighbourhood",
-                'value': str(top_neighbourhood)[:20] + "..." if len(str(top_neighbourhood)) > 20 else str(top_neighbourhood),
-                'help': "Neighbourhood with most collisions"
-            }
-        ])
+    if not neighbourhood_df.empty:
+        top_row = neighbourhood_df.iloc[0]
+        top_neighbourhood = str(top_row["Neighbourhood"])
+        top_neighbourhood_count = int(top_row["Collision_Count"])
 
-    # District metrics
-    if DataColumn.DISTRICT.value in data.columns:
-        unique_districts = data[DataColumn.DISTRICT.value].nunique()
-        top_district = data[DataColumn.DISTRICT.value].mode().iloc[0] if not data[DataColumn.DISTRICT.value].empty else "N/A"
+    valid_coordinate_count = int(summary.get("valid_coordinate_count", 0))
+    total_collisions = int(summary.get("total_collisions", 0))
+    mapped_ratio = _safe_divide(valid_coordinate_count, total_collisions)
 
-        location_metrics.extend([
-            {
-                'label': "Districts Affected",
-                'value': format_number(unique_districts),
-                'help': "Number of districts with collisions"
-            },
-            {
-                'label': "Top District",
-                'value': str(top_district)[:20] + "..." if len(str(top_district)) > 20 else str(top_district),
-                'help': "District with most collisions"
-            }
-        ])
+    metrics = [
+        {
+            "label": "Top Neighbourhood",
+            "value": top_neighbourhood,
+            "delta": f"{format_number(top_neighbourhood_count)} collisions",
+        },
+        {
+            "label": "Neighbourhood Coverage",
+            "value": format_number(summary.get("neighbourhood_count", 0)),
+            "delta": "Distinct neighbourhoods",
+        },
+        {
+            "label": "Mappable Records",
+            "value": format_number(valid_coordinate_count),
+            "delta": format_percentage(mapped_ratio),
+        },
+    ]
 
-    if location_metrics:
-        render_metric_grid(location_metrics, columns=4)
+    render_metric_grid(metrics, columns=3)
