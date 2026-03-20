@@ -1,6 +1,6 @@
 import pandas as pd
 import pytest
-from data_pipeline.cyclist_involvement_collision import analyze_cyclist_involvement
+from src.cyclist_analysis import analyze_cyclist_involvement
 
 
 def test_returns_cyclist_involvement_summary_counts():

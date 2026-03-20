@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from data_pipeline.pedestrian_involvement_collisions import analyze_pedestrian_involvement
+from src.pedestrian_analysis import analyze_pedestrian_involvement
 
 
 def test_returns_pedestrian_involvement_summary_counts():

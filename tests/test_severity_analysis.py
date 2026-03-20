@@ -7,7 +7,7 @@ severity indicators.
 """
 
 import pandas as pd
-from data_pipeline.analytics_core import add_severity_category
+from src.analytics_core import add_severity_category
 
 
 def test_add_severity_category_classifies_fatal_injury_and_property():

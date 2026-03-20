@@ -1,5 +1,5 @@
 import pandas as pd
-from data_pipeline.analytics_core import aggregate_metrics
+from src.analytics_core import aggregate_metrics
 
 
 def analyze_cyclist_involvement(

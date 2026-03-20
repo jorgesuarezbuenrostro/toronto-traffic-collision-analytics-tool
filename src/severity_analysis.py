@@ -1,6 +1,6 @@
 import pandas as pd
 import matplotlib.pyplot as plt
-from data_pipeline.analytics_core import aggregate_metrics
+from src.analytics_core import aggregate_metrics
 
 
 # --------------------------------------------------
