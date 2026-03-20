@@ -463,3 +463,144 @@ def display_correlation_matrix(data: pd.DataFrame, columns: Optional[list] = Non
 
     st.markdown('</div>', unsafe_allow_html=True)
 
+def get_severity_chart_insight(data) -> str:
+    """
+    Generate a short insight for severity distribution.
+    """
+    if data is None or data.empty:
+        return ""
+
+    severity_col = None
+    for col in ["SEVERITY", "severity", "ACCLASS"]:
+        if col in data.columns:
+            severity_col = col
+            break
+
+    if severity_col is None:
+        return ""
+
+    counts = (
+        data[severity_col]
+        .dropna()
+        .astype(str)
+        .str.upper()
+        .value_counts()
+    )
+
+    if counts.empty:
+        return ""
+
+    top_category = counts.idxmax()
+    top_count = counts.iloc[0]
+    total = counts.sum()
+    top_pct = (top_count / total) * 100
+
+    if len(counts) > 1:
+        second_category = counts.index[1]
+        second_count = counts.iloc[1]
+        second_pct = (second_count / total) * 100
+        return (
+            f"📊 **{top_category.title()}** collisions are the dominant outcome, "
+            f"representing **{top_pct:.1f}%** of severity-coded records, well above "
+            f"**{second_category.title()}** at **{second_pct:.1f}%**."
+        )
+
+    return (
+        f"📊 **{top_category.title()}** accounts for **{top_pct:.1f}%** of the severity-coded records in the current filtered selection."
+    )
+
+def get_time_pattern_insight(data) -> str:
+    """
+    Generate a short insight for hour-based collision patterns.
+    """
+    if data is None or data.empty:
+        return ""
+
+    hour_col = None
+    for col in ["OCC_HOUR", "occ_hour", "Hour"]:
+        if col in data.columns:
+            hour_col = col
+            break
+
+    if hour_col is None:
+        return ""
+
+    valid_hours = data[hour_col].dropna()
+    if valid_hours.empty:
+        return ""
+
+    hour_counts = valid_hours.value_counts().sort_values(ascending=False)
+    peak_hour = hour_counts.index[0]
+    peak_count = hour_counts.iloc[0]
+    total = hour_counts.sum()
+    peak_pct = (peak_count / total) * 100
+
+    return (
+        f"⏰ Collision activity peaks at **{int(peak_hour)}:00**, which accounts for **{peak_pct:.1f}%** of hour-coded incidents in the current selection."
+    )
+
+def get_location_chart_insight(data) -> str:
+    """
+    Generate a short insight for neighbourhood concentration.
+    """
+    if data is None or data.empty:
+        return ""
+
+    neighbourhood_col = None
+    for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "neighbourhood"]:
+        if col in data.columns:
+            neighbourhood_col = col
+            break
+
+    if neighbourhood_col is None:
+        return ""
+
+    counts = data[neighbourhood_col].dropna().astype(str).value_counts()
+    if counts.empty:
+        return ""
+
+    top_area = counts.index[0]
+    top_count = counts.iloc[0]
+    total = counts.sum()
+    top_pct = (top_count / total) * 100
+
+    return (
+        f"📍 **{top_area}** is currently the most affected neighbourhood in the filtered dataset, accounting for **{top_pct:.1f}%** of neighbourhood-coded collisions."
+    )
+
+def get_overview_chart_insight(data) -> str:
+    """
+    Generate a short high-level insight for overview charts.
+    """
+    if data is None or data.empty:
+        return ""
+
+    total = len(data)
+
+    neighbourhood_col = None
+    for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "neighbourhood"]:
+        if col in data.columns:
+            neighbourhood_col = col
+            break
+
+    if neighbourhood_col:
+        unique_areas = data[neighbourhood_col].dropna().nunique()
+        return (
+            f"🚗 The dashboard currently summarizes **{total:,} collision records** across **{unique_areas:,} neighbourhoods**, reinforcing the city-wide scale of the issue."
+        )
+
+    return f"🚗 The dashboard currently summarizes **{total:,} collision records**, highlighting the scale of the collision burden in Toronto."
+
+def get_chart_insight_by_analysis(analysis_key: str, data) -> str:
+    """
+    Return the appropriate insight text for the current analysis view.
+    """
+    if analysis_key == "overview":
+        return get_overview_chart_insight(data)
+    if analysis_key == "time_patterns":
+        return get_time_pattern_insight(data)
+    if analysis_key == "location_analysis":
+        return get_location_chart_insight(data)
+    if analysis_key == "severity_analysis":
+        return get_severity_chart_insight(data)
+    return ""

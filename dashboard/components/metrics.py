@@ -32,69 +32,69 @@ def display_key_metrics(data: pd.DataFrame) -> None:
 
     # Total collisions
     metrics.append({
-        'label': "Total Collisions",
+        'label': "Total Recorded Collisions",
         'value': format_number(summary.get('total_collisions', 0)),
-        'help': "Total number of collision records",
+        'help': "Total collision records in the current filtered selection",
         'color': METRIC_CONFIG["card_colors"]["total_collisions"]
     })
 
     # Injury collisions
     metrics.append({
-        'label': "Injury Collisions",
+        'label': "Injury-Related Collisions",
         'value': format_number(summary.get('injury_collisions', 0)),
-        'help': "Collisions resulting in injuries",
+        'help': "Collision records involving reported injuries",
         'color': METRIC_CONFIG["card_colors"]["injury_collisions"]
     })
 
     # Fatal collisions
     metrics.append({
-        'label': "Fatal Collisions",
+        'label': "Fatal Collisions Records",
         'value': format_number(summary.get('fatal_collisions', 0)),
-        'help': "Collisions resulting in fatalities",
+        'help': "Collision records involving at least one fatal outcome",
         'color': METRIC_CONFIG["card_colors"]["fatal_collisions"]
     })
 
     # Unique neighbourhoods
     metrics.append({
-        'label': "Unique Neighbourhoods",
+        'label': "Neighbourhoods Affected",
         'value': format_number(summary.get('unique_neighbourhoods', 0)),
-        'help': "Number of different neighbourhoods with collision data",
+        'help': "Neighbourhoods represented in the current filtered dataset",
         'color': METRIC_CONFIG["card_colors"]["total_collisions"]
     })
 
     # Peak hour
     peak_hour = summary.get('most_common_hour')
     metrics.append({
-        'label': "Peak Hour",
+        'label': "Peak Collision Hour",
         'value': f"{peak_hour}:00" if peak_hour is not None else "N/A",
-        'help': "Hour with most collisions",
+        'help': "Hour with the highest recorded collision volume",
         'color': METRIC_CONFIG["card_colors"]["peak_hour"]
     })
 
     # Daily average
     daily_avg = summary.get('daily_average', 0)
     metrics.append({
-        'label': "Daily Average",
+        'label': "Average Daily Collisions",
         'value': format_number(daily_avg, 1),
-        'help': "Average collisions per day",
+        'help': "Average number of collisions per day in the current selection",
         'color': METRIC_CONFIG["card_colors"]["daily_average"]
     })
 
     # Injury rate
     injury_rate = summary.get('injury_rate', 0)
     metrics.append({
-        'label': "Injury Rate",
+        'label': "Injury Collision Rate",
         'value': format_percentage(injury_rate),
-        'help': "Percentage of collisions involving injuries",
+        'help': "Share of collision records involving reported injuries",
         'color': METRIC_CONFIG["card_colors"]["injury_rate"]
     })
 
     # Fatality rate
     fatality_rate = summary.get('fatality_rate', 0)
     metrics.append({
-        'label': "Fatality Rate",
+        'label': "Fatal Collision Rate",
         'value': format_percentage(fatality_rate, 2),
-        'help': "Percentage of collisions involving fatalities",
+        'help': "Share of collision records involving at least one fatality",
         'color': METRIC_CONFIG["card_colors"]["fatality_rate"]
     })
 
@@ -116,29 +116,29 @@ def display_data_quality_metrics(data: pd.DataFrame) -> None:
 
     quality = calculate_data_quality_metrics(data)
 
-    st.subheader("Data Quality Overview")
+    st.subheader("Data Quality Checks")
 
     # Quality metrics grid
     quality_metrics = [
         {
-            'label': "Total Records",
+            'label': "Total Records Reviewed",
             'value': format_number(quality.get('total_rows', 0)),
-            'help': "Number of collision records"
+            'help': "Number of collision records included in the current selection"
         },
         {
-            'label': "Missing Values",
+            'label': "Missing Data Points",
             'value': format_number(quality.get('missing_cells', 0)),
-            'help': "Total missing data points"
+            'help': "Total missing values detected in the current dataset"
         },
         {
-            'label': "Data Completeness",
+            'label': "Completeness Score",
             'value': format_percentage(quality.get('completeness_score', 0)),
-            'help': "Percentage of complete data"
+            'help': "Estimated share of non-missing values across the dataset"
         },
         {
-            'label': "Duplicate Records",
+            'label': "Duplicate Entries",
             'value': format_number(quality.get('duplicate_rows', 0)),
-            'help': "Number of duplicate records"
+            'help': "Potential duplicate collision records identified in the dataset"
         }
     ]
 
@@ -146,7 +146,7 @@ def display_data_quality_metrics(data: pd.DataFrame) -> None:
 
     # Show missing data by column if any
     if quality.get('missing_cells', 0) > 0:
-        st.subheader("Missing Data by Column")
+        st.subheader("Columns with Missing Data")
         column_completeness = quality.get('column_completeness', {})
 
         missing_data = []
@@ -174,7 +174,7 @@ def display_severity_metrics(data: pd.DataFrame) -> None:
     if data is None or data.empty:
         return
 
-    st.subheader("Severity Analysis")
+    st.subheader("Severity Impact Metrics")
 
     # Calculate severity counts
     non_injury = len(data) - data[DataColumn.INJURY_COLLISIONS.value].sum() - data[DataColumn.FATAL_COLLISIONS.value].sum()
@@ -185,17 +185,17 @@ def display_severity_metrics(data: pd.DataFrame) -> None:
         {
             'label': SeverityLevel.NON_INJURY.value,
             'value': format_number(non_injury),
-            'help': "Collisions with no injuries or fatalities"
+            'help': "Collision records with no reported injuries or fatalities"
         },
         {
             'label': SeverityLevel.INJURY.value,
             'value': format_number(injury),
-            'help': "Collisions resulting in injuries"
+            'help': "Collision records involving reported injuries"
         },
         {
             'label': SeverityLevel.FATAL.value,
             'value': format_number(fatal),
-            'help': "Collisions resulting in fatalities"
+            'help': "Collision records involving at least one fatal outcome"
         }
     ]
 
@@ -212,7 +212,7 @@ def display_time_metrics(data: pd.DataFrame) -> None:
     if data is None or data.empty:
         return
 
-    st.subheader("Time-Based Metrics")
+    st.subheader("Time-Based Risk Indicators")
 
     # Peak hour analysis
     if DataColumn.HOUR.value in data.columns:
@@ -226,9 +226,9 @@ def display_time_metrics(data: pd.DataFrame) -> None:
                 'help': "Hour with most collisions"
             },
             {
-                'label': "Peak Hour Collisions",
+                'label': "Collisions at Peak Hour",
                 'value': format_number(peak_hour_count),
-                'help': "Number of collisions at peak hour"
+                'help': "Number of collision records occurring during the peak hour"
             }
         ]
 
@@ -237,9 +237,9 @@ def display_time_metrics(data: pd.DataFrame) -> None:
         if peak_hour is not None:
             time_period = get_time_period(peak_hour)
             time_metrics.append({
-                'label': "Peak Time Period",
+                'label': "Peak Time Window",
                 'value': time_period,
-                'help': "Time period with most collisions"
+                'help': "Broader time period associated with the highest collision activity"
             })
 
         render_metric_grid(time_metrics, columns=3)
@@ -266,7 +266,7 @@ def display_location_metrics(data: pd.DataFrame) -> None:
 
         location_metrics.extend([
             {
-                'label': "Unique Neighbourhoods",
+                'label': "Neighbourhoods Affected",
                 'value': format_number(unique_neighbourhoods),
                 'help': "Number of neighbourhoods with collisions"
             },
@@ -284,7 +284,7 @@ def display_location_metrics(data: pd.DataFrame) -> None:
 
         location_metrics.extend([
             {
-                'label': "Unique Districts",
+                'label': "Districts Affected",
                 'value': format_number(unique_districts),
                 'help': "Number of districts with collisions"
             },

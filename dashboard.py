@@ -9,31 +9,47 @@ Usage:
 """
 
 import streamlit as st
-import pandas as pd
 from pathlib import Path
 import sys
+from typing import List, Optional
 
 # Add src to path for imports
 sys.path.append(str(Path(__file__).parent))
 
 # Import organized dashboard components
-from dashboard.config import DASHBOARD_CONFIG
+from dashboard.config import DASHBOARD_CONFIG, STORYTELLING_CONTENT
 from dashboard.layouts import (
-    render_header, render_sidebar, render_data_preview,
-    render_empty_state, render_success_message, render_error_message
+    render_header,
+    render_sidebar,
+    render_data_preview,
+    render_empty_state,
+    render_success_message,
+    render_error_message,
+    render_story_block,
+    render_story_navigation,
+    render_chart_insight,
 )
 from dashboard.components.data_loader import (
-    load_collision_data, filter_data_by_date_range, filter_data_by_year,
-    filter_data_by_neighbourhood, apply_advanced_filters
+    load_collision_data,
+    filter_data_by_date_range,
+    filter_data_by_year,
+    filter_data_by_neighbourhood,
+    apply_advanced_filters,
 )
 from dashboard.components.metrics import (
-    display_key_metrics, display_data_quality_metrics,
-    display_severity_metrics, display_time_metrics, display_location_metrics
+    display_key_metrics,
+    display_data_quality_metrics,
+    display_severity_metrics,
+    display_time_metrics,
+    display_location_metrics,
 )
-from dashboard.components.charts import display_collision_charts
+from dashboard.components.charts import display_collision_charts, get_chart_insight_by_analysis
 from dashboard.utils import (
-    get_session_data, set_session_data, setup_logging,
-    export_dataframe, get_analysis_summary
+    get_session_data,
+    set_session_data,
+    setup_logging,
+    export_dataframe,
+    get_analysis_summary,
 )
 from dashboard.constants import SESSION_KEYS
 
@@ -45,21 +61,22 @@ st.set_page_config(
     page_title=DASHBOARD_CONFIG["title"],
     page_icon=DASHBOARD_CONFIG["icon"],
     layout=DASHBOARD_CONFIG["layout"],
-    initial_sidebar_state=DASHBOARD_CONFIG["sidebar_state"]
+    initial_sidebar_state=DASHBOARD_CONFIG["sidebar_state"],
 )
 
 # Custom CSS styling
-st.markdown(f"""
+st.markdown(
+    f"""
 <style>
     .main-header {{
         font-size: 2.5rem;
         font-weight: bold;
         color: {DASHBOARD_CONFIG["theme"]["primary_color"]};
         text-align: center;
-        margin-bottom: 2rem;
+        margin-bottom: 1rem;
     }}
     .metric-card {{
-        background-color: {DASHBOARD_CONFIG["theme"]["background_color"]};
+        background-color: rgba(255, 255, 255, 0.08);
         padding: 1rem;
         border-radius: 0.5rem;
         border-left: 4px solid {DASHBOARD_CONFIG["theme"]["primary_color"]};
@@ -70,9 +87,155 @@ st.markdown(f"""
         border-radius: 0.5rem;
         box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }}
+    .section-intro {{
+        margin-top: 0.5rem;
+        margin-bottom: 1rem;
+        color: #c9d1d9;
+        font-size: 0.98rem;
+    }}
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
+
+def merge_refinement_filters(
+    primary_values: Optional[List[str]],
+    advanced_values: Optional[List[str]],
+) -> List[str]:
+    """
+    Combine primary and advanced neighbourhood filters.
+
+    Rules:
+    - If only one exists, use it.
+    - If both exist, use intersection.
+    - If neither exists, return empty list.
+    """
+    primary_set = set(primary_values or [])
+    advanced_set = set(advanced_values or [])
+
+    if primary_set and advanced_set:
+        return sorted(primary_set.intersection(advanced_set))
+    if primary_set:
+        return sorted(primary_set)
+    if advanced_set:
+        return sorted(advanced_set)
+    return []
+
+
+def format_summary_for_display(summary: dict) -> dict:
+    """
+    Convert analysis summary values to display-safe strings.
+    """
+    if not isinstance(summary, dict):
+        return {}
+
+    cleaned = {}
+    for key, value in summary.items():
+        if value is None:
+            cleaned[key] = "Not available"
+        else:
+            cleaned[key] = str(value)
+    return cleaned
+
+def build_key_findings(data) -> List[str]:
+    """
+    Generate concise overview findings from the currently filtered dataset.
+    These findings are intended for storytelling in the Overview section.
+    """
+    findings = []
+
+    if data is None or data.empty:
+        return findings
+
+    total_collisions = len(data)
+
+    # 1) Overall scale
+    findings.append(
+        f"🚗 The current selection contains **{total_collisions:,} collision records**, indicating a substantial volume of traffic incidents."
+    )
+
+    # 2) Neighbourhood spread
+    neighbourhood_col = None
+    for col in ["NEIGHBOURHOOD_158", "Neighbourhood", "neighbourhood"]:
+        if col in data.columns:
+            neighbourhood_col = col
+            break
+
+    if neighbourhood_col:
+        neighbourhood_count = data[neighbourhood_col].dropna().nunique()
+        findings.append(
+            f"📍 Collisions are distributed across **{neighbourhood_count:,} neighbourhoods**, showing that traffic risk is geographically widespread."
+        )
+
+    # 3) Peak hour
+    hour_col = None
+    for col in ["OCC_HOUR", "occ_hour", "Hour"]:
+        if col in data.columns:
+            hour_col = col
+            break
+
+    if hour_col and data[hour_col].dropna().shape[0] > 0:
+        peak_hour = data[hour_col].dropna().mode()
+        if not peak_hour.empty:
+            findings.append(
+                f"⏰ The most common collision hour is **{int(peak_hour.iloc[0])}:00**, suggesting a concentration around recurring traffic patterns."
+            )
+
+    # 4) Injury / fatality proxy
+    injury_col = None
+    fatal_col = None
+
+    for col in ["INJURY", "Injury", "injury"]:
+        if col in data.columns:
+            injury_col = col
+            break
+
+    for col in ["FATAL_NO", "fatal_no", "Fatalities"]:
+        if col in data.columns:
+            fatal_col = col
+            break
+
+    if injury_col:
+        injury_series = data[injury_col].astype(str).str.upper()
+        injury_related = injury_series[
+            ~injury_series.isin(["NONE", "NO INJURY", "NAN", "UNKNOWN", ""])
+        ]
+        if len(injury_related) > 0:
+            injury_pct = (len(injury_related) / total_collisions) * 100
+            findings.append(
+                f"⚠️ Approximately **{injury_pct:.1f}%** of the selected records appear to involve some level of injury outcome."
+            )
+    elif fatal_col:
+        fatal_numeric = st.session_state.get("_tmp_fatal_series")
+        try:
+            fatal_numeric = data[fatal_col].fillna(0).astype(float)
+            fatal_count = (fatal_numeric > 0).sum()
+            if fatal_count > 0:
+                fatal_pct = (fatal_count / total_collisions) * 100
+                findings.append(
+                    f"🛑 About **{fatal_pct:.2f}%** of selected collisions include at least one fatality."
+                )
+        except Exception:
+            pass
+
+    return findings[:4]
+
+
+def render_key_findings(findings: List[str]) -> None:
+    """
+    Render a compact storytelling section with key findings.
+    """
+    if not findings:
+        return
+
+    st.subheader("🔍 Key Findings")
+    st.caption(
+        "These highlights summarize the most important patterns visible in the current filtered selection."
+    )
+
+    for finding in findings:
+        st.markdown(f"- {finding}")
 
 def main():
     """Main dashboard function with organized layout and error handling."""
@@ -80,10 +243,13 @@ def main():
         # Render header
         render_header()
 
-        st.markdown("""
-        Welcome to the Toronto Traffic Collision Analytics Dashboard.
-        This tool provides insights into traffic collision patterns to help improve road safety.
-        """)
+        st.markdown(
+            """
+            Welcome to the Toronto Traffic Collision Analytics Dashboard.  
+            Explore collision patterns, severity trends, vulnerable road user involvement,
+            and neighbourhood-level safety insights across Toronto.
+            """
+        )
 
         # Render sidebar and get controls
         sidebar_controls = render_sidebar()
@@ -100,32 +266,47 @@ def main():
                     render_error_message("Failed to load collision data")
                     logger.error("Failed to load collision data")
 
-        # Get current data
-        data = get_session_data(SESSION_KEYS["collision_data"])
+        # Get current base data from session
+        base_data = get_session_data(SESSION_KEYS["collision_data"])
+        data = base_data
 
-        # Handle data filtering
-        if data is not None and sidebar_controls.get("date_range"):
+        # Handle filtering
+        if data is not None and not data.empty and sidebar_controls.get("date_range"):
             start_date, end_date = sidebar_controls["date_range"]
-            data = filter_data_by_date_range(data, str(start_date), str(end_date))
-            set_session_data(SESSION_KEYS["filtered_data"], data)
 
-            # Apply year filter
+            # 1) Date filter
+            data = filter_data_by_date_range(data, str(start_date), str(end_date))
+
+            # 2) Year filter
             selected_years = sidebar_controls.get("selected_years", [])
             if selected_years:
                 data = filter_data_by_year(data, selected_years)
-                set_session_data(SESSION_KEYS["filtered_data"], data)
 
-            # Apply neighbourhood filter
+            # 3) Merge primary + advanced neighbourhood filters
             selected_neighbourhoods = sidebar_controls.get("selected_neighbourhoods", [])
-            if selected_neighbourhoods:
-                data = filter_data_by_neighbourhood(data, selected_neighbourhoods)
-                set_session_data(SESSION_KEYS["filtered_data"], data)
 
-            # Apply advanced filters if provided
-            advanced_filters = sidebar_controls.get("advanced_filters", {})
+            advanced_filters = sidebar_controls.get("advanced_filters", {}).copy()
+            advanced_neighbourhoods = advanced_filters.pop("neighbourhoods", [])
+
+            final_neighbourhoods = merge_refinement_filters(
+                primary_values=selected_neighbourhoods,
+                advanced_values=advanced_neighbourhoods,
+            )
+
+            if (selected_neighbourhoods or advanced_neighbourhoods) and not final_neighbourhoods:
+                st.warning(
+                    "No neighbourhoods match both the primary and advanced filters. "
+                    "Please adjust your selections."
+                )
+
+            if final_neighbourhoods:
+                data = filter_data_by_neighbourhood(data, final_neighbourhoods)
+
+            # 4) Apply remaining advanced filters
             if advanced_filters:
                 data = apply_advanced_filters(data, advanced_filters)
-                set_session_data(SESSION_KEYS["filtered_data"], data)
+
+            set_session_data(SESSION_KEYS["filtered_data"], data)
 
         # Handle data export
         if sidebar_controls.get("export_data", False) and data is not None:
@@ -139,58 +320,105 @@ def main():
 
         # Main content area
         if data is None or data.empty:
-            # Welcome screen when no data is loaded
             render_empty_state(
-                message="Please load collision data from the sidebar to begin analysis",
+                message="Please load collision data from the sidebar to begin analysis.",
                 action_text="Load Collision Data",
-                action_function=lambda: handle_load_data()
+                action_function=handle_load_data,
             )
 
-            # Show feature overview
-            st.markdown("""
-            ### Features:
-            - **Time Pattern Analysis**: Identify peak collision hours and days
-            - **Location Insights**: Discover high-risk neighborhoods
-            - **Severity Analysis**: Understand collision outcomes and trends
-            - **Interactive Charts**: Explore data with dynamic visualizations
-            - **Data Quality Metrics**: Monitor data completeness and integrity
-            - **Export Capabilities**: Download filtered data in multiple formats
-            """)
+            st.markdown("### What you can explore")
+            st.markdown(
+                """
+                - **Time Pattern Analysis**: Identify peak collision periods  
+                - **Location Insights**: Discover high-risk neighbourhoods  
+                - **Severity Analysis**: Understand collision outcomes and trends  
+                - **Vulnerable Road Users**: Explore pedestrian and cyclist involvement  
+                - **Data Quality Metrics**: Review completeness and integrity  
+                - **Export Tools**: Download filtered views in multiple formats  
+                """
+            )
+            return
 
-        else:
-            # Data is loaded, show analysis
-            analysis_type = sidebar_controls.get("analysis_type", "Overview")
+        # Analysis controls
+        sidebar_analysis_type = sidebar_controls.get("analysis_type", "Overview")
+        sidebar_analysis_key = sidebar_controls.get("analysis_key", "overview")
 
-            # Key metrics section
-            st.header("Key Metrics")
-            display_key_metrics(data)
+        # Main storytelling navigation
+        analysis_key = render_story_navigation(sidebar_analysis_key)
 
-            # Analysis-specific metrics
-            analysis_key = sidebar_controls.get("analysis_key", "overview")
-            if analysis_key == "severity_analysis":
-                display_severity_metrics(data)
-            elif analysis_key == "time_patterns":
-                display_time_metrics(data)
-            elif analysis_key == "location_analysis":
-                display_location_metrics(data)
+        analysis_type_map = {
+            "overview": "Overview",
+            "time_patterns": "Time Patterns",
+            "location_analysis": "Location Analysis",
+            "severity_analysis": "Severity Analysis",
+            "vulnerable_users": "Vulnerable Users",
+        }
 
-            # Charts section
-            st.header("Analysis Charts")
-            display_collision_charts(data, analysis_type)
+        analysis_type = analysis_type_map.get(analysis_key, sidebar_analysis_type)
 
-            # Data quality section
-            with st.expander("Data Quality & Summary"):
-                col1, col2 = st.columns(2)
-                with col1:
-                    display_data_quality_metrics(data)
-                with col2:
-                    # Analysis summary
-                    summary = get_analysis_summary(analysis_key, data)
-                    st.subheader("Analysis Summary")
-                    st.json(summary)
+        # Load storytelling content for selected analysis
+        story = STORYTELLING_CONTENT.get(
+            analysis_key,
+            STORYTELLING_CONTENT["overview"]
+        )
 
-            # Data preview
-            render_data_preview(data, title="Data Preview")
+        # Hero storytelling block
+        render_story_block(
+            title=story["hero_title"],
+            description=story["hero_description"],
+            insight=story.get("insight"),
+        )
+
+        # Key findings for overview only
+        if analysis_key == "overview":
+            findings = build_key_findings(data)
+            render_key_findings(findings)
+
+        st.markdown("---")
+
+        # Metrics section
+        st.header(story["metrics_title"])
+        st.caption(story["metrics_description"])
+
+        # Always show core overview metrics
+        display_key_metrics(data)
+
+        # Analysis-specific metrics
+        if analysis_key == "severity_analysis":
+            display_severity_metrics(data)
+        elif analysis_key == "time_patterns":
+            display_time_metrics(data)
+        elif analysis_key == "location_analysis":
+            display_location_metrics(data)
+
+        st.markdown("---")
+
+        # Charts section
+        st.header(story["charts_title"])
+        st.caption(story["charts_description"])
+        display_collision_charts(data, analysis_type)
+        
+
+        chart_insight = get_chart_insight_by_analysis(analysis_key, data)
+        render_chart_insight(chart_insight, insight_type="info")
+
+        # Secondary/technical sections
+        st.markdown("---")
+        st.subheader("🧩 Supporting Technical Details")
+        st.caption(
+            "The sections below provide additional context for data quality, summary diagnostics, and filtered record inspection."
+        )
+
+        with st.expander("📋 Data Quality Checks", expanded=False):
+            display_data_quality_metrics(data)
+
+        with st.expander("🛠️ Analysis Diagnostics", expanded=False):
+            summary = get_analysis_summary(analysis_key, data)
+            st.subheader("Analysis Summary")
+            st.json(format_summary_for_display(summary))
+
+        with st.expander("🔎 Filtered Data Preview", expanded=False):
+            render_data_preview(data, title="Filtered Data Preview")
 
     except Exception as e:
         logger.error(f"Dashboard error: {str(e)}")
