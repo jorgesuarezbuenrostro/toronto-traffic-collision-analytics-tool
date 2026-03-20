@@ -323,16 +323,61 @@ def render_story_block(title: str, description: str, insight: str = None) -> Non
 
 
 def render_story_navigation(current_key: str) -> str:
+    st.markdown("""
+    <style>
+    /* Group spacing */
+    div[role="radiogroup"] {
+        gap: 12px;
+    }
+
+    /* Hide native radio indicator container */
+    div[role="radiogroup"] label[data-baseweb="radio"] > div:first-child {
+        display: none !important;
+    }
+
+    /* Base button */
+    div[role="radiogroup"] label[data-baseweb="radio"] {
+        border: 1px solid rgba(120, 120, 120, 0.20);
+        border-radius: 12px;
+        background: rgba(120, 120, 120, 0.06);
+        padding: 0 !important;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        transition: all 0.2s ease-in-out;
+    }
+
+    /* Inner label */
+    div[role="radiogroup"] label[data-baseweb="radio"] > div:last-child {
+        padding: 10px 18px !important;
+        font-size: 18px !important;
+        font-weight: 600 !important;
+        line-height: 1.2;
+    }
+
+    /* Hover */
+    div[role="radiogroup"] label[data-baseweb="radio"]:hover {
+        border-color: rgba(31, 119, 180, 0.35);
+        background: rgba(31, 119, 180, 0.08);
+    }
+
+    /* Selected */
+    div[role="radiogroup"] label[data-baseweb="radio"]:has(input:checked) {
+        background: rgba(31, 119, 180, 0.14) !important;
+        border-color: rgba(31, 119, 180, 0.45) !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
     nav_options = {
-        "overview": "🚨 Overview",
+        "overview": "📊 Overview",
         "time_patterns": "⏰ Time Patterns",
         "location_analysis": "📍 Location",
         "severity_analysis": "⚠️ Severity",
     }
 
     reverse_map = {label: key for key, label in nav_options.items()}
-    current_label = nav_options.get(current_key, "🚨 Overview")
+    current_label = nav_options.get(current_key, "📊 Overview")
 
     selected_label = st.radio(
         "Story Navigation",
