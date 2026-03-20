@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-The **Toronto Traffic Collision Analytics Tool** is a modular data analytics application designed to explore and analyze traffic collision patterns in Toronto. The project applies Agile development practices across two sprints to build reusable analytics functions and an interactive dashboard that helps identify key traffic safety insights.
+The **Toronto Traffic Collision Analytics Tool** is a modular data analytics application designed to support data-driven decision-making by identifying high-risk patterns, critical locations, and vulnerable road user exposure. The project applies Agile development practices across two sprints to build reusable analytics functions and an interactive dashboard that helps identify key traffic safety insights.
 
 Using Python-based data analysis and a lightweight Streamlit interface, the tool allows users to explore collision trends such as high-risk locations, time-based patterns, and vulnerable road user involvement.
 
@@ -46,23 +46,11 @@ The project uses the following technologies:
 - NumPy
 
 **Visualization**
-- Matplotlib
-- Seaborn
+- Plotly
+- Streamlit
 
-**Testing & Quality Assurance**
+**Testing**
 - pytest (Unit testing)
-- pytest-cov (Coverage reporting)
-- flake8 (Linting)
-- black (Code formatting)
-- isort (Import sorting)
-- mypy (Type checking)
-- bandit (Security scanning)
-- safety (Vulnerability checking)
-
-**CI/CD & Automation**
-- GitHub Actions (CI/CD pipeline)
-- pre-commit (Code quality hooks)
-- Makefile (Build automation)
 
 ---
 
@@ -143,8 +131,6 @@ dashboard/
 │   ├── data_loader.py            # Data loading and filtering utilities
 │   ├── metrics.py                # Key metrics display components
 │   └── charts.py                 # Chart generation and visualization
-└── pages/                        # Additional dashboard pages (extensible)
-    └── __init__.py
 ```
 
 ### Key Architectural Benefits
@@ -155,6 +141,17 @@ dashboard/
 - **Type Safety**: Full type hints and enumerations for better code quality
 - **Testing Ready**: Each component designed for easy unit testing
 - **Extensible**: Easy to add new analysis types and visualizations
+
+### Data Flow
+
+The application follows a structured data flow:
+
+CSV Data → Data Cleaning (src/cleaning) → Analytical Functions (src/) → main.py (integration layer) → Streamlit Dashboard (dashboard/)
+
+This ensures:
+- consistent data processing
+- reusable analytical logic
+- alignment between backend calculations and visual outputs
 
 ### Dashboard Development
 
@@ -194,7 +191,7 @@ The dashboard will automatically:
 
 ---
 
-## 🧪 Testing & Quality Assurance
+## 🧪 Testing
 
 ### Automated Testing Framework
 
@@ -203,10 +200,7 @@ This project includes a comprehensive automated testing framework with:
 - **Unit Tests**: Individual function testing with pytest
 - **Integration Tests**: Multi-function workflow testing
 - **Performance Tests**: Large dataset handling validation
-- **Edge Case Tests**: Boundary condition and error handling
-- **Code Quality**: Automated linting, formatting, and type checking
-- **Security Scanning**: Automated vulnerability detection
-- **CI/CD Pipeline**: Automated testing on every push/PR
+
 
 ### Running Tests
 
@@ -271,105 +265,57 @@ python scripts/dev.py format
 make format
 ```
 
-#### Linting and Type Checking
-```bash
-# Run all quality checks
-python scripts/dev.py quality
-# or
-make quality
-
-# Individual checks
-python scripts/dev.py lint          # Code style
-python scripts/dev.py type-check    # Type hints
-python scripts/dev.py security      # Security issues
-```
-
-#### Pre-commit Hooks
-Pre-commit hooks run automatically on every commit:
-
-```bash
-# Install hooks (done automatically by setup.py)
-pre-commit install
-
-# Run on all files manually
-pre-commit run --all-files
-
-# Or use make
-make pre-commit-all
-```
-
-### Test Coverage
-
-- **Target Coverage**: 85%+
-- **Critical Functions**: 100% coverage
-- **Coverage Reports**: HTML reports generated in `htmlcov/`
-
-View coverage report:
-```bash
-python scripts/dev.py test-cov
-# Open htmlcov/index.html in browser
-```
-
-### CI/CD Pipeline
-
-The project uses GitHub Actions for automated testing:
-
-- **Triggers**: Push to main/develop, Pull Requests
-- **Python Versions**: 3.8, 3.9, 3.10, 3.11, 3.12, 3.13
-- **Checks**:
-  - Code formatting and linting
-  - Type checking
-  - Security scanning
-  - Unit and integration tests
-  - Coverage reporting
-  - Package building (on main branch)
-
-**Pipeline Status**: Check the Actions tab in GitHub
-
 ---
 
 ## 📁 Project Structure
 
 ```
 toronto-traffic-collision-analytics-tool/
-├── .github/
-│   └── workflows/
-│       └── ci-cd.yml                 # GitHub Actions CI/CD pipeline
-├── scripts/
-│   ├── dev.py                       # Development automation script
-│   └── setup.py                     # Project setup script
-├── src/
-│   └── collision_analysis.py        # Collision analysis functions
-├── data_pipeline/
-│   ├── analytics_core.py            # Core analytics utilities
-│   └── __init__.py
-├── dashboard/
-│   ├── __init__.py                  # Dashboard package
-│   ├── dashboard.py                 # Main dashboard entry point
-│   ├── components/                  # Modular dashboard components
-│   │   ├── __init__.py
-│   │   ├── data_loader.py          # Data loading utilities
-│   │   ├── metrics.py              # Key metrics display
-│   │   └── charts.py               # Chart generation
-│   └── pages/                      # Additional dashboard pages
-│       └── __init__.py
-├── test/
-│   ├── test_analytics_core.py       # Tests for analytics_core.py
-│   ├── test_collision_analysis.py   # Tests for collision_analysis.py
-│   ├── test_dashboard_components.py # Tests for dashboard components
-│   ├── conftest.py                  # Shared test fixtures
-│   └── TESTING_GUIDE.md             # Testing documentation
-├── data/                            # Data files (not in repo)
-├── reports/                         # Generated reports
-├── docs/                            # Documentation
-├── main.py                          # Main application entry point
-├── requirements.txt                 # Main dependencies
-├── requirements-dev.txt             # Development dependencies
-├── pytest.ini                       # Pytest configuration
-├── .pre-commit-config.yaml          # Pre-commit hooks
-├── Makefile                         # Build automation
-├── .gitignore                       # Git ignore patterns
-└── README.md                        # This file
+├── dashboard/                      # Streamlit dashboard layer
+│   ├── __init__.py
+│   ├── config.py                   # Dashboard configuration
+│   ├── constants.py                # UI and chart constants
+│   ├── layouts.py                  # Layout and UI structure
+│   ├── utils.py                    # Shared dashboard utilities
+│   └── components/                 # Modular dashboard components
+│       ├── __init__.py
+│       ├── charts.py               # Visualization logic (Plotly)
+│       ├── data_loader.py          # Data loading & caching
+│       └── metrics.py              # KPI and metric rendering
+│
+├── src/                            # Core analytics layer
+│   ├── __init__.py
+│   ├── analytics_core.py           # Core reusable analytics functions
+│   ├── collision_analysis.py       # General collision analysis
+│   ├── cyclist_analysis.py         # Cyclist-specific insights
+│   ├── pedestrian_analysis.py      # Pedestrian-related analysis
+│   ├── severity_analysis.py        # Severity classification & metrics
+│   ├── time_processing.py          # Temporal feature engineering
+│   │
+│   ├── cleaning/                   # Data cleaning modules
+│   │   ├── clean_analytical.py
+│   │   └── general_cleaning.py
+│   │
+│   └── utils/                      # Analytical helper functions
+│       ├── analysis_helpers.py
+│       └── eda_helpers.py
+│
+├── tests/                          # Unit & integration tests
+│   ├── conftest.py                 # Shared fixtures
+│   ├── test_collision_analysis.py
+│   ├── test_cyclist_analysis.py
+│   ├── test_dashboard_components.py
+│   ├── test_pedestrian_analysis.py
+│   └── test_severity_analysis.py
+│
+├── scripts/                        
+    ├── setup.py                    # Utility scripts 
+├── main.py                         # Main pipeline entry point
+├── dashboard.py                    # Streamlit app entry point
+├── requirements.txt                # Project dependencies
+├── pytest.ini                      # Pytest configuration
+├── README.md                       # Project documentation
+└── .gitignore
 ```
 
 ---
@@ -430,8 +376,6 @@ make publish                        # Publish to PyPI
 ### Test Organization
 - **Unit Tests**: Test individual functions in isolation
 - **Integration Tests**: Test function combinations and workflows
-- **Edge Cases**: Test boundary conditions and error handling
-- **Performance Tests**: Validate performance with large datasets
 
 ### Test Categories
 - `test_analytics_core.py`: Core data processing functions
@@ -548,22 +492,6 @@ pip install -r requirements.txt -r requirements-dev.txt
 python scripts/dev.py test-cov
 # Open htmlcov/index.html
 ```
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
----
-
-## 👥 Team
-
-- **Project Lead**: [Your Name]
-- **Development Team**: [Team Members]
-- **Agile Coach**: [Coach Name]
-
----
 
 ## 🙏 Acknowledgments
 
