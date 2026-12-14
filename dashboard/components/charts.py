@@ -128,27 +128,16 @@ def display_overview_charts(data: pd.DataFrame) -> None:
 
     with col1:
         try:
-            outcome_candidates = [
-                ("Property Damage", "PD_COLLISIONS"),
-                ("Injury", "INJURY_COLLISIONS"),
-                ("Fatal", "FTR_COLLISIONS"),
-                ("Fatal", "FATAL_COLLISIONS"),
-            ]
-
+            # The overview, filters and metric cards all use the same exclusive
+            # classification. Raw indicators can overlap within one collision.
+            labels = {"PROPERTY": "Property / other", "INJURY": "Injury", "FATAL": "Fatal"}
             outcome_counts = {}
-            fatal_added = False
-
-            for label, col in outcome_candidates:
-                if col in data.columns:
-                    if label == "Fatal" and fatal_added:
-                        continue
-
-                    count = count_positive_flags(data, col)
-                    if count > 0:
-                        outcome_counts[label] = count
-
-                    if label == "Fatal":
-                        fatal_added = True
+            if "SEVERITY" in data.columns:
+                outcome_counts = {
+                    labels[level]: int(count)
+                    for level, count in data["SEVERITY"].value_counts().items()
+                    if level in labels and count > 0
+                }
 
             if outcome_counts:
                 outcomes_df = (

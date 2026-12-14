@@ -79,8 +79,9 @@ def _ensure_dashboard_columns(df: pd.DataFrame) -> pd.DataFrame:
     # --------------------------------------------------
     # Collision/fatal aliases used by current dashboard summaries
     # --------------------------------------------------
-    if "FTR_COLLISIONS" in df.columns and "FATAL_COLLISIONS" not in df.columns:
-        df["FATAL_COLLISIONS"] = df["FTR_COLLISIONS"]
+    # Keep the dashboard flag consistent with the pipeline's severity rules.
+    if "SEVERITY" in df.columns:
+        df["FATAL_COLLISIONS"] = df["SEVERITY"].eq("FATAL")
 
     if "INJURY_COLLISIONS" in df.columns and "INJURY" not in df.columns:
         # This is only a compatibility alias for the current dashboard.
