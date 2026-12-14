@@ -7,7 +7,8 @@ they work correctly with the modular architecture.
 
 import pytest
 import pandas as pd
-from unittest.mock import Mock, patch
+from contextlib import nullcontext
+from unittest.mock import patch
 import sys
 import os
 
@@ -19,7 +20,7 @@ from dashboard.constants import AnalysisType, DataColumn, SeverityLevel
 from dashboard.utils import validate_dataframe, format_number, create_sample_data
 from dashboard.components.data_loader import load_collision_data, get_data_summary
 from dashboard.components.metrics import display_key_metrics, display_data_quality_metrics
-from dashboard.components.charts import create_collision_heatmap
+from dashboard.components.charts import create_collision_heatmap, display_overview_charts
 
 
 class TestDashboardConfig:
@@ -94,13 +95,23 @@ class TestDataLoader:
         assert isinstance(summary, dict)
         assert 'total_collisions' in summary
         assert 'date_range' in summary
-        assert 'data_quality' in summary
+        assert summary['total_collisions'] == len(data)
+        assert summary['valid_coordinate_count'] == int(data['HAS_VALID_COORDINATES'].sum())
+        assert summary['years_covered'] == data['Year'].nunique()
+        assert summary['neighbourhood_count'] == data['NEIGHBOURHOOD_158'].nunique()
+        assert data['FATAL_COLLISIONS'].equals(data['FATALITIES'].gt(0))
         assert summary['total_collisions'] == len(data)
 
     def test_get_data_summary_with_none(self):
         """Test get_data_summary with None input."""
         summary = get_data_summary(None)
-        assert summary == {}
+        assert summary == {
+            "total_collisions": 0,
+            "date_range": "Not available",
+            "years_covered": 0,
+            "neighbourhood_count": 0,
+            "valid_coordinate_count": 0,
+        }
 
 
 class TestMetrics:
@@ -114,7 +125,7 @@ class TestMetrics:
 
     def test_display_key_metrics_with_data(self):
         """Test display_key_metrics doesn't crash with valid data."""
-        data = load_collision_data()
+        data = load_collision_data(use_sample=True)
         # This should not raise an exception
         try:
             from dashboard.components.metrics import display_key_metrics
@@ -124,7 +135,7 @@ class TestMetrics:
 
     def test_display_data_quality_metrics_with_data(self):
         """Test display_data_quality_metrics doesn't crash with valid data."""
-        data = load_collision_data()
+        data = load_collision_data(use_sample=True)
         # This should not raise an exception
         try:
             from dashboard.components.metrics import display_data_quality_metrics
@@ -135,6 +146,34 @@ class TestMetrics:
 
 class TestCharts:
     """Test chart components."""
+
+    def test_fail_to_remain_is_independent_of_fatal_counts(self, tmp_path):
+        # Three drivers left the scene. Only one collision involved fatalities.
+        csv_path = tmp_path / "collisions.csv"
+        pd.DataFrame({
+            "OBJECTID": [1, 2, 3, 4, 5],
+            "FATALITIES": [0, 0, 0, 2, 0],
+            "FTR_COLLISIONS": ["YES", "YES", "YES", "NO", None],
+            "INJURY_COLLISIONS": ["NO", "YES", "NO", "YES", "NO"],
+            "PD_COLLISIONS": ["YES", "NO", "YES", "NO", "YES"],
+        }).to_csv(csv_path, index=False)
+        data = load_collision_data(file_path=str(csv_path))
+        assert data["SEVERITY"].tolist() == ["PROPERTY", "INJURY", "PROPERTY", "FATAL", "PROPERTY"]
+        assert data["FATAL_COLLISIONS"].tolist() == [False, False, False, True, False]
+
+        with patch("dashboard.components.charts.st") as ui:
+            ui.columns.return_value = [nullcontext(), nullcontext()]
+            display_overview_charts(data)
+            ui.error.assert_not_called()
+            figure = ui.plotly_chart.call_args_list[0].args[0]
+            bars = figure.data[0]
+            assert dict(zip(bars.y, bars.x)) == {"Property / other": 3, "Injury": 1, "Fatal": 1}
+
+        with patch("dashboard.components.metrics.render_metric_grid") as render:
+            display_key_metrics(data)
+            metrics = render.call_args.args[0]
+            shares = {item["label"]: item["value"] for item in metrics}
+            assert shares["Fatal Share"] == "20.0%"
 
     def test_create_severity_pie_chart(self):
         """Test severity pie chart creation."""
@@ -155,15 +194,15 @@ class TestConstants:
 
     def test_data_column_enum(self):
         """Test DataColumn enumeration."""
-        assert DataColumn.DATE.value == "DATE"
-        assert DataColumn.LATITUDE.value == "LATITUDE"
-        assert DataColumn.LONGITUDE.value == "LONGITUDE"
+        assert DataColumn.DATE.value == "Date"
+        assert DataColumn.LATITUDE.value == "Latitude"
+        assert DataColumn.LONGITUDE.value == "Longitude"
 
     def test_severity_level_enum(self):
         """Test SeverityLevel enumeration."""
-        assert SeverityLevel.FATAL.value == "Fatal"
-        assert SeverityLevel.INJURY.value == "Injury"
-        assert SeverityLevel.NON_INJURY.value == "Non-Injury"
+        assert SeverityLevel.FATAL.value == "FATAL"
+        assert SeverityLevel.INJURY.value == "INJURY"
+        assert SeverityLevel.PROPERTY.value == "PROPERTY"
 
 
 if __name__ == "__main__":

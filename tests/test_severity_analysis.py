@@ -63,13 +63,27 @@ def test_add_severity_category_handles_empty_dataframe():
     assert "SEVERITY" in result.columns
     assert len(result) == 0
 
-def test_add_severity_category_uses_ftr_collision_as_fatal_signal():
+
+def test_fail_to_remain_does_not_determine_severity():
+    # An FTR report can occur with any outcome, including zero fatalities.
     df = pd.DataFrame({
-        "FATALITIES": [0],
-        "FTR_COLLISIONS": [True],
-        "INJURY_COLLISIONS": [False],
+        "FATALITIES": [0, 0, 2, None],
+        "FTR_COLLISIONS": [True, True, False, True],
+        "INJURY_COLLISIONS": [False, True, True, False],
     })
+    expected = ["PROPERTY", "INJURY", "FATAL", "PROPERTY"]
+    original = df.copy()
+    assert add_severity_category(df)["SEVERITY"].tolist() == expected
+    pd.testing.assert_frame_equal(df, original)
 
+    flipped = df.assign(FTR_COLLISIONS=~df["FTR_COLLISIONS"])
+    assert add_severity_category(flipped)["SEVERITY"].tolist() == expected
+
+
+def test_severity_uses_recorded_fatalities_even_without_ftr_field():
+    df = pd.DataFrame({
+        "FATALITIES": ["0", "1", "2"],
+        "INJURY_COLLISIONS": [True, True, False],
+    })
     result = add_severity_category(df)
-
-    assert result["SEVERITY"].iloc[0] == "FATAL"
+    assert result["SEVERITY"].tolist() == ["INJURY", "FATAL", "FATAL"]
