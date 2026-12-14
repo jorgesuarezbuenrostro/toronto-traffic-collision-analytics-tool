@@ -92,9 +92,11 @@ def drop_critical_missing_rows(df: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         Dataframe with rows containing missing critical indicators removed.
     """
+    # A missing fail-to-remain flag should not exclude a collision from
+    # the denominator used to compute severity shares.
     existing_required_cols = [
         col for col in YES_NO_BOOLEAN_COLUMNS
-        if col in df.columns
+        if col in df.columns and col != "FTR_COLLISIONS"
     ]
 
     if existing_required_cols:
