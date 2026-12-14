@@ -344,8 +344,8 @@ def create_sample_data(n_rows: int = 1000, seed: int = 42) -> pd.DataFrame:
     # Generate sample data
     data = {
         DataColumn.DATE.value: pd.date_range('2020-01-01', periods=n_rows, freq='D'),
-        DataColumn.TIME.value: pd.date_range('00:00', periods=n_rows, freq='1H').time,
-        DataColumn.HOUR.value: pd.date_range('00:00', periods=n_rows, freq='1H').hour,
+        DataColumn.TIME.value: pd.date_range('00:00', periods=n_rows, freq='1h').time,
+        DataColumn.HOUR.value: pd.date_range('00:00', periods=n_rows, freq='1h').hour,
         DataColumn.STREET1.value: np.random.choice(['YONGE ST', 'BAY ST', 'KING ST', 'QUEEN ST'], n_rows),
         DataColumn.STREET2.value: np.random.choice(['QUEENS QUAY', 'FRONT ST', 'WELLINGTON ST'], n_rows),
         DataColumn.DISTRICT.value: np.random.choice(['Toronto East York', 'Toronto and East York', 'North York'], n_rows),
@@ -355,9 +355,10 @@ def create_sample_data(n_rows: int = 1000, seed: int = 42) -> pd.DataFrame:
         ], n_rows),
         DataColumn.LATITUDE.value: 43.7 + np.random.normal(0, 0.01, n_rows),
         DataColumn.LONGITUDE.value: -79.4 + np.random.normal(0, 0.01, n_rows),
-        DataColumn.INJURY_COLLISIONS.value: np.random.choice([0, 1], n_rows, p=[0.7, 0.3]),
-        DataColumn.FATAL_COLLISIONS.value: np.random.choice([0, 1], n_rows, p=[0.95, 0.05]),
-        DataColumn.PD_COLLISIONS.value: np.random.choice([0, 1], n_rows, p=[0.8, 0.2]),
+        # Exercise the same input schema and severity calculation as a CSV load.
+        "FATALITIES": np.random.choice([0, 1, 2], n_rows, p=[0.95, 0.04, 0.01]),
+        DataColumn.FTR_COLLISIONS.value: np.random.choice(["YES", "NO"], n_rows),
+        DataColumn.INJURY_COLLISIONS.value: np.random.choice(["YES", "NO"], n_rows, p=[0.3, 0.7]),
         DataColumn.VEHICLE_1_TYPE.value: np.random.choice(['Automobile', 'Truck', 'Motorcycle', 'Bicycle'], n_rows),
         DataColumn.VEHICLE_2_TYPE.value: np.random.choice(['Automobile', 'Pedestrian', 'Cyclist'], n_rows),
         DataColumn.COLLISION_TYPE.value: np.random.choice([
@@ -373,6 +374,15 @@ def create_sample_data(n_rows: int = 1000, seed: int = 42) -> pd.DataFrame:
     df.loc[df[DataColumn.LONGITUDE.value] < -79.5, DataColumn.LONGITUDE.value] = -79.5
     df.loc[df[DataColumn.LONGITUDE.value] > -79.3, DataColumn.LONGITUDE.value] = -79.3
 
+    df["OBJECTID"] = np.arange(1, n_rows + 1)
+    df["OCC_DATE"] = df[DataColumn.DATE.value]
+    df["OCC_HOUR"] = df[DataColumn.HOUR.value]
+    df["NEIGHBOURHOOD_158"] = df[DataColumn.NEIGHBOURHOOD.value]
+    df["LAT_WGS84"] = df[DataColumn.LATITUDE.value]
+    df["LONG_WGS84"] = df[DataColumn.LONGITUDE.value]
+    df["PD_COLLISIONS"] = np.where(
+        df["FATALITIES"].eq(0) & df["INJURY_COLLISIONS"].eq("NO"), "YES", "NO"
+    )
     return df
 
 

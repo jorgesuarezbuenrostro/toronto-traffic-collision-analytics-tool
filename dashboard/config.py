@@ -68,7 +68,7 @@ DATA_CONFIG = {
         "LAT_WGS84",
         "LONG_WGS84",
         "INJURY_COLLISIONS",
-        "FTR_COLLISIONS",
+        "FATALITIES",
         "PD_COLLISIONS",
         "PEDESTRIAN",
         "BICYCLE",
