@@ -236,7 +236,7 @@ Fields analyzed
     Number of fatalities recorded in the collision.
 
 - FTR_COLLISIONS (boolean-like: YES/NO)
-    Indicates whether the collision is classified as fatal.
+    Indicates a failure to remain at the scene. This flag is independent of severity.
 
 - INJURY_COLLISIONS (boolean-like: YES/NO)
     Indicates whether the collision involved injuries.
@@ -252,7 +252,7 @@ Key observations
   For example, a row may simultaneously indicate injury and property damage.
 - Boolean-like fields are stored as YES/NO values and must be standardized
   before analysis.
-- FATALITIES is the strongest indicator of the highest severity level.
+- Only a positive FATALITIES count establishes a recorded fatal collision.
 - The initially derived binary split of FATAL versus OTHER was not sufficiently
   informative for downstream analysis, because it grouped injury and property
   damage cases together.
@@ -293,8 +293,6 @@ Each collision is assigned to exactly one category using the following priority:
 1. FATAL
    Condition:
    - FATALITIES > 0
-   OR
-   - FTR_COLLISIONS == True
 
 2. INJURY
    Condition:
@@ -337,7 +335,7 @@ def add_severity_category(df):
 
     Rules
     -----
-    1. FATAL: FATALITIES > 0 or FTR_COLLISIONS is True
+    1. FATAL: FATALITIES > 0, regardless of the fail-to-remain indicator
     2. INJURY: INJURY_COLLISIONS is True and not already FATAL
     3. PROPERTY: all remaining cases
 
@@ -354,12 +352,11 @@ def add_severity_category(df):
 
     df = df.copy()
 
-    fatalities = df["FATALITIES"].fillna(0)
-    ftr = df["FTR_COLLISIONS"].fillna(False)
-    inj = df["INJURY_COLLISIONS"].fillna(False)
-
-    fatal_mask = (fatalities > 0) | (ftr == True)
-    injury_mask = (inj == True) & (~fatal_mask)
+    # Toronto Police records FTR (fail to remain) separately from fatalities.
+    # Each row counts once, even when the incident has multiple fatalities.
+    fatalities = pd.to_numeric(df["FATALITIES"], errors="raise")
+    fatal_mask = fatalities.gt(0).fillna(False)
+    injury_mask = df["INJURY_COLLISIONS"].eq(True).fillna(False) & ~fatal_mask
 
     df["SEVERITY"] = "PROPERTY"
     df.loc[injury_mask, "SEVERITY"] = "INJURY"
